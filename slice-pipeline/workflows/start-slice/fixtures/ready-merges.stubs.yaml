@@ -1,0 +1,40 @@
+# A ready bead beside one sibling being built. The seam gate sees that sibling
+# as in flight, the engineer approves, the slice merges, and land names the
+# sibling the merge freed.
+fixture:
+  expect: completed
+  reached: [check, propose, seam-gate, apply-seams, slices, land]
+  resolved-text-contains:
+    propose: "must not collide with: [\"demo.2\"]"
+  inputs:
+    bead: demo.1
+    beads_dir: /tmp/beads
+
+check:
+  bead: demo.1
+  parent: demo
+  verdict: ready
+  reason: every blocker of demo.1 is closed
+  candidates: [demo.1]
+  in_flight: [demo.2]
+propose:
+  question: "demo.1 dispatches; no collision with demo.2."
+  wave: [demo.1]
+  seams:
+    - {id: demo.1, seams: "nothing in the bead or the code constrains this slice", scenarios: "the bead has no behavioural acceptance criteria"}
+  not_this_epic: []
+seam-gate:
+  decision: approve
+  text: ""
+apply-seams:
+  beads: [demo.1]
+  tried: [demo.1]
+slices:
+  - {merged: true, strategy: squash, pr_number: 3, pr_url: "https://github.com/owner/repo/pull/3", reason: ""}
+land:
+  outcome: merged
+  bead: demo.1
+  parent: demo
+  unblocked: [demo.3]
+  closed_parent: false
+  reason: demo.1 merged, which frees demo.3

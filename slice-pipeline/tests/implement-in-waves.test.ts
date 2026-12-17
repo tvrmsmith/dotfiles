@@ -2,10 +2,11 @@
 // person run them, with `bd` and `archon` replaced by stubs on PATH. Each stub
 // appends its argv to a log and prints what the test told it to.
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { bin, byArgs, calls, output, run, runRecord, starts, useStubs } from "./helpers/script-stubs.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
 const READY = join(ROOT, "workflows/implement-in-waves/scripts/ready.ts");
@@ -22,85 +23,7 @@ const WAVE_STATUS = join(ROOT, "bin/wave-status");
 const FINAL = join(import.meta.dir, "fixtures/wave/runs-final.json");
 const MIDRUN = join(import.meta.dir, "fixtures/wave/runs-midrun.json");
 
-let bin: string;
-
-// A stub that logs `<BEADS_DIR>\t<argv>` and prints the file named by
-// <NAME>_OUT, exiting with <NAME>_EXIT. <NAME>_OUT_<subcommand> and
-// <NAME>_EXIT_<subcommand> (bd list, bd show, ...) win over those, and the
-// output and exit code byArgs() wrote for the exact argv win over both.
-function stub(name: string) {
-  const path = join(bin, name);
-  const upper = name.toUpperCase();
-  writeFileSync(
-    path,
-    `#!/bin/bash
-printf '%s\\t%s\\n' "\${BEADS_DIR:-}" "$*" >> "${bin}/${name}.log"
-out="${upper}_OUT_\${1:-}"; out="\${!out:-\${${upper}_OUT:-}}"
-exact="${bin}/${name}.by-args/$(printf '%s' "$*" | tr ' /' '__')"; [ -f "$exact" ] && out="$exact"
-code="${upper}_EXIT_\${1:-}"; code="\${!code:-\${${upper}_EXIT:-0}}"
-[ -f "$exact.exit" ] && code="$(cat "$exact.exit")"
-[ -n "$out" ] && cat "$out"
-exit "$code"
-`,
-  );
-  chmodSync(path, 0o755);
-}
-
-function output(name: string, text: string): string {
-  const path = join(bin, `${name}.out`);
-  writeFileSync(path, text);
-  return path;
-}
-
-// Makes stub `name` print `text` when called with exactly `args`, and exit
-// with `exit` when one is given.
-function byArgs(name: string, args: string, text: string, exit?: number) {
-  mkdirSync(join(bin, `${name}.by-args`), { recursive: true });
-  const path = join(bin, `${name}.by-args`, args.replace(/[ /]/g, "_"));
-  writeFileSync(path, text);
-  if (exit !== undefined) writeFileSync(`${path}.exit`, String(exit));
-}
-
-// Gives stub archon a record for `runId` in project `project`, which is how
-// next and redispatch learn the project to start the next wave in.
-function runRecord(runId: string, project = "proj-1") {
-  byArgs("archon", `workflow get ${runId} --json`, JSON.stringify({ id: runId, codebase_id: project }), 0);
-}
-
-// The argv of each `archon workflow run` the stub saw, without the record reads.
-function starts(): string[] {
-  return calls("archon").map((line) => line.split("\t")[1]).filter((argv) => argv.startsWith("workflow run "));
-}
-
-function calls(name: string): string[] {
-  try {
-    return readFileSync(join(bin, `${name}.log`), "utf8").trimEnd().split("\n").filter(Boolean);
-  } catch {
-    return [];
-  }
-}
-
-function run(cmd: string[], env: Record<string, string>) {
-  const result = Bun.spawnSync(cmd, {
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env },
-    cwd: bin,
-    stderr: "pipe",
-  });
-  return {
-    code: result.exitCode,
-    stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
-    json: () => JSON.parse(result.stdout.toString()),
-  };
-}
-
-beforeEach(() => {
-  bin = realpathSync(mkdtempSync(join(tmpdir(), "implement-in-waves-test.")));
-  stub("bd");
-  stub("archon");
-});
-
-afterEach(() => rmSync(bin, { recursive: true, force: true }));
+useStubs("implement-in-waves-test");
 
 const child = (id: string, parent = "p") => ({ id, parent, status: "open" });
 
@@ -523,7 +446,11 @@ describe("implement-in-waves.yaml wiring", () => {
   });
 
   test("apply-seams reads the proposal the seam gate approved, and slices and next dispatch only its settled wave", () => {
-    const group = node("seams").loop_group;
+    expect(node("seams").include).toBe("seam-gate");
+    expect(node("seams").with).toEqual({ candidates: "$ready.output.beads", beads_dir: "$INPUTS.beads_dir", in_flight: "[]" });
+    const block = Bun.YAML.parse(readFileSync(join(ROOT, "workflows/seam-gate/seam-gate.yaml"), "utf8")) as any;
+    expect(block.returns).toEqual({ node: "seams" });
+    const group = block.nodes.find((n: any) => n.id === "seams").loop_group;
     const propose = group.nodes.find((n: any) => n.id === "propose");
     const gate = group.nodes.find((n: any) => n.id === "seam-gate");
     expect(gate.depends_on).toEqual(["propose"]);

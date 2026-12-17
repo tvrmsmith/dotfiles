@@ -11,6 +11,9 @@ bin/slice-wave                     every non-trivial rule, driven by bats
 bin/wave-status                    where a wave chain stands, read from Archon
 workflows/implement-slice/         one slice: the workflow and its offline fixtures
 workflows/implement-in-waves/      a parent's children, wave by wave, each behind a seam gate
+workflows/plan-epic/               a parent's children, each started as its blockers merge
+workflows/start-slice/             one child of that epic: check, seam gate, slice, and what it freed
+workflows/seam-gate/               the seam gate both include
 tests/                             the suites, their helpers, and the runner
 ```
 
@@ -268,16 +271,85 @@ run still in its worktree. The chain will not dispatch that bead again, but a
 fresh dispatch of the same parent will, and would start a fresh run over the
 halted one. Resume the halted run first.
 
+## Build an epic as its blockers clear
+
+```sh
+archon workflow run --workflow plan-epic --project <project> --item <parent> \
+  --input parent=<id> \
+  --input beads_dir=<tracker>/.beads
+```
+
+The other way to build a parent's children: no waves. Each child starts the
+moment its last blocker merges, rather than when the slowest slice of its
+wave finishes. The order is bd's own: `bd dep add <child> <blocker>` between
+children of the parent.
+
+plan-epic does three things and ends:
+
+1. Records each open child's blockers inside the epic as Archon `depends_on`
+   links. A blocker outside the epic gets no link and is listed under
+   `external`.
+2. Registers the project's `slice-pipeline-<project-id>` trigger in
+   `ARCHON_HOME/triggers`: when a start-slice run ends `merged`, it starts a
+   start-slice for each sibling that run names as freed. It launches in the
+   checkout plan-epic ran in, on this machine's trigger host
+   (`ARCHON_TRIGGER_HOST`, or the host name) and as this Archon user.
+3. Starts a start-slice for each child that is ready now: open, unclaimed,
+   every blocker closed, and no open child of its own. Its output lists what
+   it started, what waits on what, and what it skipped.
+
+Each start-slice is one bead, on that bead's item:
+
+1. `check` reads the bead. A closed bead ends `closed`, a claimed one or one
+   with open children `skipped`, and one with an open blocker `waiting`.
+   Nothing else runs for those.
+2. The seam gate, the same one a wave uses, for a wave of one. Its collision
+   check covers the siblings being built and the ones free to start beside
+   it. So the first few children plan-epic starts each get their own gate,
+   and each gate names the others.
+3. `apply-seams` writes the approved seams and scenarios to the bead's notes.
+4. implement-slice builds it in its own worktree, exactly as in a wave.
+5. `land` reads the bead back. Closed means `merged`: it names each open,
+   unclaimed sibling that waited on this bead and has no open blocker left,
+   which the trigger starts, and closes the parent after its last child.
+   Otherwise the run ends `not_merged` (released, or a failed review left it
+   claimed) or `held` (the gate dropped it or took it out of the epic).
+
+At most three start-slice runs of a project hold a slot at once, the
+`slice-pipeline` resource, and the rest queue. A run paused at its seam or
+review gate keeps its slot. Raise the cap in `~/.archon/config.yaml`:
+
+```yaml
+concurrency:
+  resources:
+    slice-pipeline: 5
+```
+
+Archon runs one start-slice per bead at a time, so when two last blockers of
+one bead merge together and both name it, the second start queues behind the
+first and ends `closed` or `skipped`.
+
+Starts happen in the process that ends the freeing run: `archon serve`, or the
+CLI process that ran it. A machine with neither running starts nothing until
+one does.
+
+Run plan-epic again, which is safe, after a blocker outside the epic closes,
+after adding a child or a blocker, or to retry a `not_merged` or `held` bead
+(unclaim a claimed one first). A run that ends `waiting`, `not_merged`,
+`held` or `skipped` lists its bead in `archon workflow attention` until the
+next start on it. Gates are fronted as in Front a run above, and `archon
+workflow attention` lists every open gate across the epic.
+
 ## Test it
 
 ```sh
 NO_MISTAKES_COVERAGE_DIR=$(mktemp -d) tests/local-test.sh
 ```
 
-Runs the bats suites under a line-coverage probe, the bun suite for
-implement-in-waves' scripts and `wave-status` (bd and archon stubbed on PATH, and
+Runs the bats suites under a line-coverage probe, the bun suites for the
+workflows' scripts and `wave-status` (bd and archon stubbed on PATH, and
 `wave-status` read against run listings recorded from a live wave), replays
-both workflows' fixtures through `archon workflow test`, and fails if any
+every workflow's fixtures through `archon workflow test`, and fails if any
 function in `bin/slice-wave` went unentered. Needs `bats`, `archon`, `bun`, and `jq`.
 
 ```sh
@@ -337,7 +409,7 @@ it the way the engine does, and holds the real output to the declared
 ## Install
 
 `../install.sh` links `bin/slice-wave` and `bin/wave-status` onto `PATH` and
-registers both workflows in Archon's global scope, which is what makes them
+registers every workflow in Archon's global scope, which is what makes them
 resolve from repos other than this one. A new script here is not on
 `PATH` until that runs from the main checkout.
 

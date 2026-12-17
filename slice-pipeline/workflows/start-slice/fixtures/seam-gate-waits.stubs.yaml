@@ -1,0 +1,22 @@
+# Ready, and nobody has answered the seam gate yet. The run pauses there with
+# no slice started: apply-seams, slices and land are unstubbed.
+fixture:
+  expect: paused
+  reached: [check, propose]
+  inputs:
+    bead: demo.1
+    beads_dir: /tmp/beads
+
+check:
+  bead: demo.1
+  parent: demo
+  verdict: ready
+  reason: every blocker of demo.1 is closed
+  candidates: [demo.1]
+  in_flight: []
+propose:
+  question: "demo.1 dispatches."
+  wave: [demo.1]
+  seams:
+    - {id: demo.1, seams: "nothing in the bead or the code constrains this slice", scenarios: "the bead has no behavioural acceptance criteria"}
+  not_this_epic: []
