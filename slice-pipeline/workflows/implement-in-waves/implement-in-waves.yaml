@@ -70,134 +70,21 @@ nodes:
         count: {type: number}
       required: [beads, count]
 
-  # The seam gate, skipped on an empty wave. An agent proposes seams for every
-  # candidate against the code on origin as it stands now, citing the bead
-  # text or code each seam comes from, plus the design for any slice that
-  # trips implement-with-subagents' design gate and the new and changed
-  # Gherkin scenarios that specify the slice, and the engineer approves or answers
-  # with comments that revise it: drop a bead from this wave (the next wave
-  # offers it again), or take a bead out of the epic. Approved seams and
-  # scenarios land in the beads' notes, where the build reads the scenarios
-  # as its spec and later waves read the seams as precedent, which is why
-  # an uncited seam is never proposed. The body's session carries across
-  # rounds, and the group's output is the last proposal, read past the gate.
+  # The seam gate, skipped on an empty wave: the shared seam-gate block, which
+  # start-slice includes too. An agent proposes seams, designs and scenarios
+  # for every candidate against the code on origin, and the engineer approves
+  # or revises at the gate: drop a bead from this wave (the next wave offers
+  # it again), or take a bead out of the epic. The include's output is the
+  # last proposal, read past the gate. A wave runs no slice yet, so it checks
+  # collisions only between its own candidates.
   - id: seams
     depends_on: [ready]
     when: "$ready.output.count > 0"
-    loop_group:
-      until_bash: d=$seam-gate.output.decision; test "$d" = approve
-      max_iterations: 6
-      fresh_context: false
-      nodes:
-        - id: propose
-          # A workflow node loads no plugin it does not name, so the
-          # plugin-qualified skill needs its plugin under `plugins:` too.
-          plugins: [mattpocock-skills@mattpocock]
-          skills: [mattpocock-skills:codebase-design, contract-approval]
-          prompt: |
-            You propose the seams and scenarios for one wave of slices. Each slice will be
-            built in parallel by an unattended agent in its own worktree cut
-            from origin/$BASE_BRANCH. An engineer reads your proposal and
-            approves it or answers with comments. Change nothing yourself:
-            no file, no bead. Approval writes what you return.
-
-            Load the codebase-design and contract-approval skills, then read
-            ~/.claude/skills/implement-with-subagents/DESIGN.md. The build
-            follows the same rules, so the seams, designs and scenarios you
-            propose are the ones it starts from.
-
-            Candidate beads this wave: $ready.output.beads
-            Read each with: BEADS_DIR=$INPUTS.beads_dir bd show <id>
-            Run `git fetch origin`, then read the code at origin/$BASE_BRANCH
-            (git show, git grep, git ls-tree), not the working tree, which
-            may lag behind it.
-
-            The engineer's comments on your previous proposal, empty the
-            first time: $LOOP_PREV.seam-gate.output.text
-
-            For each candidate:
-            1. Place its seams per DESIGN.md's Seams, each with its source.
-               A planned seam quotes the bead's text (its description,
-               design, acceptance criteria or notes). A moved or derived
-               seam names the file and symbol at origin that puts it there.
-               Where neither the bead nor the code constrains a slice, say
-               "nothing in the bead or the code constrains this slice" and
-               propose no seam. Every file, module and interface you name
-               exists at origin or is one the bead asks for: approved seams
-               become precedent for later waves.
-            2. Give each seam crossing a service or independent-deploy
-               boundary its contract-approval record. Where it has none,
-               put the contract in the proposal in full, marked unapproved:
-               approving the wave records no contract.
-            3. Check it against DESIGN.md's Design gate. Where a trigger
-               fires, name the trigger and draft the design that section
-               spells out, at its resolution gradient. The engineer approves
-               that design at this gate; otherwise the build drafts it alone,
-               with nobody watching.
-            4. Draft its new and changed scenarios per DESIGN.md's
-               Scenarios: derived from the bead's behavioural acceptance
-               criteria, grouped by the feature file they belong in, or by
-               suite marked not persisted where the suite has no .feature
-               files. Each in full; an existing scenario it keeps, by name.
-               Where the bead has no behavioural acceptance criteria, say so
-               and propose no scenario.
-
-            Then the collisions: every pair of candidates that would edit the
-            same code or meet at the same seam, each naming the file and
-            symbol. A one-slice wave has none; say so.
-
-            Apply the engineer's comments. A bead they drop stays out of
-            `wave` and out of `not_this_epic`; the next wave offers it
-            again. A bead they say is not this epic goes in
-            `not_this_epic`. Every other candidate goes in `wave`.
-
-            Return:
-            - question: the proposal as markdown, written for an engineer
-              who has not read the beads. For each candidate: its id and
-              what it is in one line, then its seams, each with its source,
-              then any unapproved contract, then, where the gate fired, the
-              trigger and the design, then its scenarios. Then the
-              collisions. End with what Approve does, by bead id: whose
-              notes get which seams, designs and scenarios, which beads are dispatched now, which are taken out
-              of the epic, and which wait for the next wave. Last, tell them
-              how to revise: comment in the text, "drop <id>" to hold a bead
-              to the next wave, or "not this epic <id>".
-            - wave: the bead ids to dispatch now.
-            - seams: one {id, seams, scenarios} per bead in wave, each the
-              text appended to that bead's notes. seams: each seam with its
-              source, and the design where the gate fired. scenarios: the
-              scenarios as the question shows them, Gherkin grouped by
-              feature file or suite, or the line saying it has none.
-            - not_this_epic: the bead ids to take out of the epic.
-          output_format:
-            type: object
-            properties:
-              question: {type: string}
-              wave: {type: array, items: {type: string}}
-              seams:
-                type: array
-                items:
-                  type: object
-                  properties:
-                    id: {type: string}
-                    seams: {type: string}
-                    scenarios: {type: string}
-                  required: [id, seams, scenarios]
-              not_this_epic: {type: array, items: {type: string}}
-            required: [question, wave, seams, not_this_epic]
-
-        - id: seam-gate
-          depends_on: [propose]
-          wait:
-            attention: $propose.output.question
-            form: select
-            options:
-              - id: approve
-                label: Approve
-                does: Appends the seams and scenarios to the beads' notes, takes not-this-epic beads out of the epic, and dispatches the wave.
-              - id: revise
-                label: Revise
-                does: Revises the proposal from the text. Say "drop <id>" to hold a bead to the next wave, or "not this epic <id>".
+    include: seam-gate
+    with:
+      candidates: $ready.output.beads
+      beads_dir: $INPUTS.beads_dir
+      in_flight: "[]"
 
   # Settles the wave: appends the approved seams and scenarios to each
   # dispatched bead's notes, takes not-this-epic beads out of the parent, and prints the wave

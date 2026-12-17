@@ -1,0 +1,51 @@
+name: plan-epic
+description: |
+  Start an epic's children as their blockers clear, one start-slice per child,
+  instead of in waves. Records each child's blockers inside the epic as Archon
+  depends_on links, registers the project's slice-pipeline trigger (a
+  start-slice that merges starts every sibling it freed), and starts each
+  child that is ready now. From there the epic runs itself: every merge starts
+  what it unblocked, and the last merge closes the epic.
+
+  Use when: a parent bead has children whose order lives in bd's blocks
+  dependencies. Start it from the target repository's project, with
+  beads_dir naming the tracker. Run it again after changing the epic: a new
+  child or blocker, a blocker outside the epic now closed, or a released
+  slice to retry.
+  NOT for: one slice (run implement-slice), or waves you want to approve
+  together (run implement-in-waves).
+
+model: large
+
+# It reads the tracker and starts runs, so it runs in the project's checkout,
+# which is also where the trigger launches start-slice.
+worktree:
+  enabled: false
+mutates_checkout: false
+
+inputs:
+  parent:
+    required: true
+    description: The epic bead whose direct children are built.
+  beads_dir:
+    required: true
+    description: >-
+      Absolute path to the canonical beads directory, handed on to every
+      start-slice and slice.
+
+nodes:
+  - id: plan
+    runtime: bun
+    script: plan
+    timeout: 300000
+    output_format:
+      type: object
+      properties:
+        linked: {type: array}
+        external: {type: array}
+        trigger: {type: string}
+        started: {type: array}
+        waiting: {type: array}
+        skipped: {type: array}
+        closed_parent: {type: boolean}
+      required: [linked, external, trigger, started, waiting, skipped, closed_parent]

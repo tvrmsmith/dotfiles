@@ -90,7 +90,7 @@ stop_run() {
 	# shellcheck disable=SC2086 # a deliberate word-split list of pids.
 	kill ${pids//,/ } 2>/dev/null
 	run="$( (cd "$2" && archon workflow runs --json --limit 1 2>/dev/null) | jq -r '.runs[0].id // empty')"
-	[ -z "$run" ] || (cd "$2" && archon workflow cancel "$run" >/dev/null 2>&1) ||
+	[ -z "$run" ] || (cd "$2" && archon workflow cancel --run "$run" >/dev/null 2>&1) ||
 		echo "# cannot cancel run $run; cancel it with archon workflow cancel" >&2
 }
 

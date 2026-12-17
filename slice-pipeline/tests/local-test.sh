@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 #
 # Targeted local validation for the slice pipeline: the bats suites that
-# drive `bin/slice-wave`, the bun suite that drives implement-in-waves's scripts and
-# `bin/wave-status`, and the declared fixtures for both workflows. Every path below is relative to slice-pipeline/, so this runner
+# drive `bin/slice-wave`, the bun suites that drive the workflows' scripts and
+# `bin/wave-status`, and the declared fixtures for every workflow. Every path below is relative to slice-pipeline/, so this runner
 # moves with the subproject rather than with the repo hosting it.
 #
 # Writes into $NO_MISTAKES_COVERAGE_DIR, which lives outside the worktree:
@@ -29,7 +29,7 @@ esac
 mkdir -p "$OUT" || exit 1
 
 SUITES="tests/slice-wave.bats tests/validate.bats tests/review-round.bats tests/review-watch.bats tests/merge-and-close.bats tests/implement-slice-wiring.bats tests/e2e-cleanup.bats tests/e2e-sandbox.bats"
-WORKFLOWS="implement-slice implement-in-waves"
+WORKFLOWS="seam-gate implement-slice implement-in-waves start-slice plan-epic"
 COV_SOURCE="bin/slice-wave"
 
 WORK="$(mktemp -d)"
@@ -48,7 +48,7 @@ bats_rc=$?
 unset BASH_ENV SLICE_COV_BASENAME SLICE_COV_OUT
 
 # --- bun suite --------------------------------------------------------------
-bun test --reporter=junit --reporter-outfile="$OUT/bun-report.xml" tests/implement-in-waves.test.ts
+bun test --reporter=junit --reporter-outfile="$OUT/bun-report.xml" tests/implement-in-waves.test.ts tests/start-slice.test.ts
 bun_rc=$?
 
 # --- workflow fixtures ------------------------------------------------------
@@ -72,16 +72,22 @@ bun_rc=$?
 #
 # Copying also means this checks the tree it ships with rather than whatever
 # version install.sh last linked onto the machine.
+#
+# Every workflow is copied before any is tested: implement-in-waves and
+# start-slice include seam-gate, and start-slice's apply-seams imports
+# implement-in-waves's, so each needs its siblings in place.
 # One log and one exit code per workflow, so the report names the workflow
 # whose fixtures failed and the code archon really exited with.
+fixture_home="$WORK/archon-home"
+mkdir -p "$fixture_home/workflows/slice-pipeline"
+for workflow in $WORKFLOWS; do
+	cp -R "$ROOT/workflows/$workflow" "$fixture_home/workflows/slice-pipeline/"
+done
 fixture_rc=0
 cases=""
 for workflow in $WORKFLOWS; do
 	log="$WORK/fixtures-$workflow.log"
 	if command -v archon >/dev/null 2>&1; then
-		fixture_home="$WORK/archon-home"
-		mkdir -p "$fixture_home/workflows/slice-pipeline"
-		cp -R "$ROOT/workflows/$workflow" "$fixture_home/workflows/slice-pipeline/"
 		ARCHON_HOME="$fixture_home" archon workflow test "$workflow" >"$log" 2>&1
 		rc=$?
 	else

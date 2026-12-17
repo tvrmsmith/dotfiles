@@ -1,0 +1,23 @@
+# Two candidates beside one slice already being built. The proposal names
+# both lists, and the engineer approves it on the first round, so the gate
+# completes with that proposal as its output.
+fixture:
+  expect: completed
+  reached: [propose, seam-gate]
+  resolved-text-contains:
+    propose: "Candidate beads this wave: [\"demo.2\",\"demo.3\"]"
+  inputs:
+    candidates: '["demo.2","demo.3"]'
+    beads_dir: /tmp/beads
+    in_flight: '["demo.1"]'
+
+propose:
+  question: "demo.2 and demo.3 dispatch; demo.3 meets demo.1 at src/a.ts greet()."
+  wave: [demo.2, demo.3]
+  seams:
+    - {id: demo.2, seams: "touches src/b.ts (bead description)", scenarios: "src/b.feature: Scenario: b says bye"}
+    - {id: demo.3, seams: "calls greet() in src/a.ts (origin)", scenarios: "the bead has no behavioural acceptance criteria"}
+  not_this_epic: []
+seam-gate:
+  decision: approve
+  text: ""

@@ -1,0 +1,19 @@
+# The slices already being built reach the proposal's prompt, so the agent
+# checks the candidate against them. Nobody has answered the gate yet, so the
+# block pauses there.
+fixture:
+  expect: paused
+  reached: [propose]
+  resolved-text-contains:
+    propose: "must not collide with: [\"demo.1\",\"demo.4\"]"
+  inputs:
+    candidates: '["demo.2"]'
+    beads_dir: /tmp/beads
+    in_flight: '["demo.1","demo.4"]'
+
+propose:
+  question: "demo.2 dispatches."
+  wave: [demo.2]
+  seams:
+    - {id: demo.2, seams: "nothing in the bead or the code constrains this slice", scenarios: "the bead has no behavioural acceptance criteria"}
+  not_this_epic: []

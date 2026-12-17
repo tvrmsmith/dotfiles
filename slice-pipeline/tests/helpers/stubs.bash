@@ -295,10 +295,14 @@ case "${1:-} ${2:-}" in
 			 + if $pause == "" then {} else {metadata: {wait: {kind: "attention", nodeId: "review", pauseId: $pause}}} end'
 		;;
 	"workflow answer")
+		# Today's Archon names the pause only by --ref <run-id>:<occurrence>.
+		[ "${3:-}" = --ref ] || { echo "archon: stub workflow answer wants --ref first, got: $*" >&2; exit 2; }
 		[ "${ARCHON_ANSWER_EXIT:-0}" -eq 0 ] || { echo "archon: stub workflow answer configured to fail" >&2; exit "$ARCHON_ANSWER_EXIT"; }
 		echo '{"answered":true}'
 		;;
-	"workflow resume") ;;
+	"workflow resume")
+		[ "${3:-}" = --run ] || { echo "archon: stub workflow resume wants --run, got: $*" >&2; exit 2; }
+		;;
 	*)
 		echo "archon: stub does not know $*" >&2
 		exit 1
