@@ -176,7 +176,7 @@ const endGate = last.status === "paused" ? nodeOutput(last, "close-parent") : nu
 if (endGate !== null && endGate.closed === false) {
   chainState = `wave ${chain.length} found no new ready child and waits at its end gate in run ${last.id}; ${endGate.reason}`;
 } else if (LIVE.has(last.status)) {
-  chainState = `wave ${chain.length} is ${last.status}; stop the chain with: archon workflow cancel ${last.id}`;
+  chainState = `wave ${chain.length} is ${last.status}; stop the chain with: archon workflow cancel --run ${last.id}`;
 } else if (nodeOutput(last, "next")?.next_run === "") {
   // The last wave's close-parent says whether the parent closed, or which
   // children kept it open.

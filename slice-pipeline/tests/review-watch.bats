@@ -87,14 +87,14 @@ sessions() {
 # `<pause> <choice> <text>`.
 answers() {
   grep $'^archon\tworkflow answer' "$CALL_LOG" |
-    sed -E 's/.*--occurrence ([^ ]+) --choose ([^ ]+) --text (.*) --as review-watch --json$/\1 \2 \3/'
+    sed -E 's/.*--ref run-1:([^ ]+) --choose ([^ ]+) --text (.*) --as review-watch --json$/\1 \2 \3/'
 }
 
-# True once the detached `archon workflow resume run-1` has run, waiting up
+# True once the detached `archon workflow resume --run run-1` has run, waiting up
 # to 5 seconds for it.
 resumed() {
   local tries=0
-  until grep -q $'^archon\tworkflow resume run-1$' "$CALL_LOG"; do
+  until grep -q $'^archon\tworkflow resume --run run-1$' "$CALL_LOG"; do
     [ "$tries" -lt 50 ] || return 1
     tries=$((tries + 1))
     sleep 0.1

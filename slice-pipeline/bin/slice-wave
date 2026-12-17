@@ -1581,11 +1581,11 @@ answer_gate() {
 				*) return 1 ;;
 			esac
 			if [ "$run_status" = paused ] && [ "$wait_kind" = attention ] && [ "$pause_id" != - ] && [ "$pause_id" != "$answered" ]; then
-				if said="$(archon workflow answer "$run" --occurrence "$pause_id" --choose "$choice" \
+				if said="$(archon workflow answer --ref "$run:$pause_id" --choose "$choice" \
 					--text "$text" --as review-watch --json 2>&1)"; then
 					answered="$pause_id"
 					watch_log "answered $choice ($text) at pause $pause_id"
-					nohup archon workflow resume "$run" >>"$log" 2>&1 &
+					nohup archon workflow resume --run "$run" >>"$log" 2>&1 &
 					return 0
 				fi
 				refused=$((refused + 1))

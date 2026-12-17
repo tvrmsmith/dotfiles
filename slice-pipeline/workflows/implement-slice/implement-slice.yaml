@@ -179,7 +179,7 @@ nodes:
   # fails, or the pull request is closed or merged outside the pipeline, fails
   # this node and skips merge, close and release behind it. The run fails with
   # the bead still claimed by it and the pull request left open, and
-  # `archon workflow resume <run-id>` re-enters review. Releasing the bead
+  # `archon workflow resume --run <run-id>` re-enters review. Releasing the bead
   # there would hand a slice with an open, reviewed pull request back to the
   # frontier for a second worker to build again.
   #

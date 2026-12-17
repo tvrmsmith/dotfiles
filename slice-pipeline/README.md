@@ -17,12 +17,14 @@ tests/                             the suites, their helpers, and the runner
 ## Run it
 
 ```sh
-archon workflow run implement-slice \
+archon workflow run --workflow implement-slice --project <project> \
   --input bead=<id> \
   --input beads_dir="$(git rev-parse --show-toplevel)/.beads"
 ```
 
-Both inputs are required and the engine rejects the run without them. Read the
+`<project>` is the target's Archon project, by id, name or key
+(`archon project add --path .` registers a checkout and prints its key). Both
+inputs are required and the engine rejects the run without them. Read the
 authored outcome (`merged`), not the run status: `verify`, `validate` and
 `merge` all exit 0 on every verdict so the run completes and keeps its
 artifacts either way. `merged` is only true once a commit landed, the validator
@@ -49,12 +51,12 @@ The watcher resumes the run itself, detached, so closing the tab after a send
 cannot stop the merge. It survives the tab closing, logs to
 `~/.local/state/slice-pipeline/review-<run-id>.log`, and exits once it
 approves, the pull request closes, or the run stops. Answering the gate by
-hand works too: `archon workflow answer <run-id> --occurrence <pauseId>
+hand works too: `archon workflow answer --ref <run-id>:<pauseId>
 --choose approved` (the pauseId is in `archon workflow get <run-id> --json`),
-then `archon workflow resume <run-id>`. An approval with no text approves the
+then `archon workflow resume --run <run-id>`. An approval with no text approves the
 head the gate's question showed. After 20 rounds the run fails with the bead
 still claimed and the pull request open, and `archon workflow resume
-<run-id>` picks the review back up. A pull request closed or merged outside
+--run <run-id>` picks the review back up. A pull request closed or merged outside
 the pipeline fails the review the same way.
 
 Review needs Orca running and a tuicr built from Trevor's fork branch
@@ -134,14 +136,13 @@ unreadable and the list is not to be trusted.
 ## Implement a parent bead in waves
 
 ```sh
-cd <target repo checkout>
-archon workflow run implement-in-waves --detach \
+archon workflow run --workflow implement-in-waves --project <project> --no-follow \
   --input parent=<id> \
   --input beads_dir=<tracker>/.beads
 ```
 
-Start it from the target repository's checkout, since every slice cuts its
-worktree from that repository's `origin/<base>`. `beads_dir` names the
+Start it in the target repository's project: the wave runs in that project's
+checkout, and every slice cuts its worktree from its `origin/<base>`. `beads_dir` names the
 tracker, which can live in another repository. The wave lists the parent's
 direct children that `bd ready --unassigned` reports. It never takes a
 grandchild, a claimed bead, or a child with an open child of its own, which
@@ -225,7 +226,7 @@ claimed the bead. `wave-status` stores nothing. It reads the most recent 1000
 runs from `archon workflow runs` and follows each wave's `previous` input back
 and forward. `--json` prints the same rows for a script to read.
 
-To stop, cancel the live wave: `archon workflow cancel <run>`. Archon cancels
+To stop, cancel the live wave: `archon workflow cancel --run <run>`. Archon cancels
 its running slices with it. There is no soft stop. A cancelled slice never
 reaches `release`, so `wave-status` shows its bead as `cancelled, still
 claimed`. Hand it back with `BEADS_DIR=<tracker>/.beads bd unclaim <id>`.
@@ -244,20 +245,19 @@ work the same way.
 
 ```sh
 archon workflow wait <run> --json      # blocks until a gate opens or the run ends
-archon workflow answer <run> --occurrence <id> --choose revise --text 'drop <id>' --json
-archon workflow resume <run> --detach
+archon workflow answer --ref <run>:<occurrence> --choose revise --text 'drop <id>' --json
+archon workflow resume --run <run>
 ```
 
 `wait` returns the open gate's `occurrence`, its message and its options.
 Put the message to whoever decides, answer with their choice, resume, then
-wait again. Without `--json`, `answer` resumes the run itself, in your
-shell, and holds it until the run pauses or ends. `answer` has no
-`--detach`, so a front that must stay free records the answer with
-`--json` and continues the run with `resume --detach`. `wait` returns at
+wait again. `answer` only records the answer; a running `archon serve` or
+`archon workflow wake` continues the run, and `resume --run` continues it at
+once in a background owner, so the front stays free. `wait` returns at
 once when a gate is already open, so a front that slept or lost its session
 reruns it on waking.
 
-Each wave starts the next one detached, so waiting on the first wave sees
+Each wave starts the next one without following it, so waiting on the first wave sees
 only that wave. Follow the chain with `wave-status <run>`: its last line
 names the live wave to wait on next. `archon workflow attention` lists
 every open gate across runs, which covers a wave and its slices' review
