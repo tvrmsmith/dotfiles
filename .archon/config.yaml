@@ -1,0 +1,9 @@
+# Archon settings for runs on this repo (the @claude review workflow, and any
+# Archon run from a checkout of it). Stow skips this directory (^/\.archon in
+# .stow-local-ignore), so it is never linked into ~/.archon.
+worktree:
+  # Two submodules (dot-config/nvim, dot-config/nvim-LazyVim) clone over the
+  # git@github-personal: SSH alias, which exists only on Trevor's machines. In
+  # CI and cloud sessions Archon's default submodule init fails on them and the
+  # run stops before any node. No workflow here needs a submodule's contents.
+  initSubmodules: false
