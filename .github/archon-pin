@@ -1,0 +1,6 @@
+# The Archon release issue-to-pr.yml installs, from https://github.com/coleam00/Archon.
+# commit is what it fetches; version is the release tag on that commit.
+# Copied from tvrmsmith/coding-standards, whose archon-pin.yml files an issue
+# when a newer release is out; raise this one by hand to match.
+version: v0.19.0
+commit: f94d0e8e400abdd44dd9cbfdc1fe65e7faf582fc
