@@ -17,7 +17,7 @@
 # slice, this fixture goes red.
 fixture:
   expect: completed
-  reached: [claim, build, verify, validate, review-round, review, merge, close]
+  reached: [siblings, apply-seams, claim, build, verify, validate, review-round, review, merge, close]
   resolved-text-contains:
     review-round: "--delivered true --pr 42 --repo 'owner/repo'"
     merge: "--approved true --head-sha '1f0c6a4e2b7d9c3a5e8f10b2d4c6a8e0f2b4d6c8'"
@@ -64,3 +64,10 @@ close:
   closed: true
   worktree_removed: true
   reason: ""
+siblings:
+  plan: false
+  candidates: [demo-slice-1]
+  in_flight: []
+apply-seams:
+  beads: [demo-slice-1]
+  dispatch: true

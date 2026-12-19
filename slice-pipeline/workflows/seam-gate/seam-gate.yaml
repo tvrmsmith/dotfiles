@@ -1,14 +1,15 @@
 name: seam-gate
 description: |
-  The seam gate both slice-pipeline workflows include: an agent proposes the
+  The seam gate the slice-pipeline workflows include: an agent proposes the
   seams, designs and Gherkin scenarios for candidate beads against the code on
   origin, checks them for collisions with each other and with slices already
   being built, and an engineer approves or revises the proposal at a wait.
   Its output is the last proposal, read past the gate; the includer settles
   it (apply-seams) and dispatches the slices.
 
-  Use when: composing a workflow that builds slices (implement-in-waves,
-  start-slice). It runs no slice and writes nothing itself.
+  Use when: composing a workflow that builds slices (implement-in-waves for a
+  wave, implement-slice for one slice with plan_seams on). It runs no slice
+  and writes nothing itself.
   NOT for: running on its own; it does nothing an engineer can use without
   an includer to apply the proposal.
 
@@ -28,7 +29,7 @@ inputs:
     description: >-
       JSON array of beads whose slices are being built or may start
       alongside the candidates, to check them against for collisions. A wave
-      passes none; start-slice passes its claimed and ready siblings.
+      passes none; implement-slice passes its claimed and ready siblings.
 
 nodes:
   # An agent proposes seams for every candidate against the code on origin as

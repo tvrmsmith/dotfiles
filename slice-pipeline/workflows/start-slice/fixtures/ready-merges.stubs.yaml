@@ -1,11 +1,8 @@
-# A ready bead beside one sibling being built. The seam gate sees that sibling
-# as in flight, the engineer approves, the slice merges, and land names the
-# sibling the merge freed.
+# A ready bead: its slice (which plans its own seams; see implement-slice's
+# seams-approved fixture) merges, and land names the sibling the merge freed.
 fixture:
   expect: completed
-  reached: [check, propose, seam-gate, apply-seams, slices, land]
-  resolved-text-contains:
-    propose: "must not collide with: [\"demo.2\"]"
+  reached: [check, slices, land]
   inputs:
     bead: demo.1
     beads_dir: /tmp/beads
@@ -16,19 +13,6 @@ check:
   verdict: ready
   reason: every blocker of demo.1 is closed
   candidates: [demo.1]
-  in_flight: [demo.2]
-propose:
-  question: "demo.1 dispatches; no collision with demo.2."
-  wave: [demo.1]
-  seams:
-    - {id: demo.1, seams: "nothing in the bead or the code constrains this slice", scenarios: "the bead has no behavioural acceptance criteria"}
-  not_this_epic: []
-seam-gate:
-  decision: approve
-  text: ""
-apply-seams:
-  beads: [demo.1]
-  tried: [demo.1]
 slices:
   - {merged: true, strategy: squash, pr_number: 3, pr_url: "https://github.com/owner/repo/pull/3", reason: ""}
 land:

@@ -48,7 +48,7 @@ bats_rc=$?
 unset BASH_ENV SLICE_COV_BASENAME SLICE_COV_OUT
 
 # --- bun suite --------------------------------------------------------------
-bun test --reporter=junit --reporter-outfile="$OUT/bun-report.xml" tests/implement-in-waves.test.ts tests/start-slice.test.ts
+bun test --reporter=junit --reporter-outfile="$OUT/bun-report.xml" tests/implement-in-waves.test.ts tests/start-slice.test.ts tests/implement-slice.test.ts
 bun_rc=$?
 
 # --- workflow fixtures ------------------------------------------------------
@@ -74,7 +74,7 @@ bun_rc=$?
 # version install.sh last linked onto the machine.
 #
 # Every workflow is copied before any is tested: implement-in-waves and
-# start-slice include seam-gate, and start-slice's apply-seams imports
+# implement-slice include seam-gate, and implement-slice's apply-seams runs
 # implement-in-waves's, so each needs its siblings in place.
 # One log and one exit code per workflow, so the report names the workflow
 # whose fixtures failed and the code archon really exited with.

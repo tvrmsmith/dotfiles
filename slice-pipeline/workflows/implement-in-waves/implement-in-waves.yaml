@@ -71,7 +71,7 @@ nodes:
       required: [beads, count]
 
   # The seam gate, skipped on an empty wave: the shared seam-gate block, which
-  # start-slice includes too. An agent proposes seams, designs and scenarios
+  # implement-slice includes too when it plans its own seams. An agent proposes seams, designs and scenarios
   # for every candidate against the code on origin, and the engineer approves
   # or revises at the gate: drop a bead from this wave (the next wave offers
   # it again), or take a bead out of the epic. The include's output is the
@@ -113,12 +113,15 @@ nodes:
   # one failed slice from touching its siblings; implement-slice itself
   # decides where its bead lands. A child paused at its review gate holds this node,
   # so the next wave starts only once every slice of this one has finished.
+  # plan_seams stays off: the wave's seam gate above agreed every slice's
+  # seams already.
   - id: slices
     depends_on: [apply-seams]
     workflow: implement-slice
     isolation: worktree
     with:
       beads_dir: $INPUTS.beads_dir
+      plan_seams: "false"
     fan_out:
       items: $apply-seams.output.beads
       as: bead

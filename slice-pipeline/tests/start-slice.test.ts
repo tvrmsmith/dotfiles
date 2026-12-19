@@ -10,7 +10,6 @@ import { bin, byArgs, calls, output, run, runRecord, starts, useStubs } from "./
 const ROOT = resolve(import.meta.dir, "..");
 const CHECK = join(ROOT, "workflows/start-slice/scripts/check.ts");
 const LAND = join(ROOT, "workflows/start-slice/scripts/land.ts");
-const APPLY_SEAMS = join(ROOT, "workflows/start-slice/scripts/apply-seams.ts");
 const PLAN = join(ROOT, "workflows/plan-epic/scripts/plan.ts");
 
 useStubs("start-slice-test");
@@ -51,17 +50,9 @@ function list(id: string, rows: unknown[], all = false) {
 describe("check", () => {
   const inputs = { INPUTS_BEAD: "p.2", INPUTS_BEADS_DIR: "/tracker/.beads" };
 
-  test("ready when every blocker is closed, with the claimed and free siblings as in flight", () => {
+  test("ready when every blocker is closed, with the bead as the one slice to dispatch", () => {
     show("p.2", shown("p.2", "open", [["p.1", "closed"]]));
     list("p.2", []);
-    list("p", [
-      listed("p.1", "closed"),
-      listed("p.2", "open", ["p.1"]),
-      listed("p.3", "in_progress", [], { assignee: "archon" }),
-      listed("p.4", "open", ["p.1"]),
-      listed("p.5", "open", ["p.2"]),
-      listed("p.6", "open", ["outside.1"]),
-    ], true);
     const r = run(["bun", CHECK], inputs);
     expect(r.code).toBe(0);
     expect(r.json()).toEqual({
@@ -70,16 +61,17 @@ describe("check", () => {
       verdict: "ready",
       reason: "every blocker of p.2 is closed",
       candidates: ["p.2"],
-      in_flight: ["p.3", "p.4"],
     });
     expect(calls("bd").every((line) => line.startsWith("/tracker/.beads\t"))).toBe(true);
+    // The siblings are the slice's to read, when it plans its seams.
+    expect(calls("bd").filter((line) => line.includes("list --parent p "))).toEqual([]);
   });
 
   test("waiting names the blockers still open, and asks for no proposal", () => {
     show("p.3", shown("p.3", "open", [["p.1", "closed"], ["p.2", "in_progress"]]));
     list("p.3", []);
     const r = run(["bun", CHECK], { ...inputs, INPUTS_BEAD: "p.3" });
-    expect(r.json()).toMatchObject({ verdict: "waiting", reason: "p.3 waits on p.2", candidates: [], in_flight: [] });
+    expect(r.json()).toMatchObject({ verdict: "waiting", reason: "p.3 waits on p.2", candidates: [] });
   });
 
   test("a bead already closed ends as closed, so a second start of a merged bead does nothing", () => {
@@ -126,27 +118,37 @@ describe("land", () => {
     INPUTS_BEAD: "p.1",
     INPUTS_BEADS_DIR: "/tracker/.beads",
     INPUTS_VERDICT: "ready",
-    INPUTS_WAVE: '["p.1"]',
+    INPUTS_EPIC: "p",
     WORKFLOW_ID: "run-9",
     ...extra,
   });
 
   test.each(["waiting", "closed", "skipped"])("a %s check ran no slice and ends with that outcome", (verdict) => {
     show("p.1", shown("p.1", "open"));
-    const r = run(["bun", LAND], inputs({ INPUTS_VERDICT: verdict, INPUTS_WAVE: "[]" }));
+    const r = run(["bun", LAND], inputs({ INPUTS_VERDICT: verdict }));
     expect(r.json()).toMatchObject({ outcome: verdict, unblocked: [], closed_parent: false });
   });
 
-  test("held when the seam gate kept the bead out of the wave", () => {
+  test("not_merged, open and unclaimed, when the seam gate held the bead back or its slice released it", () => {
     show("p.1", shown("p.1", "open"));
-    const r = run(["bun", LAND], inputs({ INPUTS_WAVE: "[]" }));
-    expect(r.json()).toMatchObject({ outcome: "held", reason: "the seam gate held p.1 back" });
+    const r = run(["bun", LAND], inputs());
+    expect(r.json()).toMatchObject({
+      outcome: "not_merged",
+      unblocked: [],
+      reason: "p.1 is still open and unclaimed: its seam gate held it back, or its slice was released",
+    });
   });
 
   test("held, and out of its epic, when the seam gate took it out", () => {
     show("p.1", [{ id: "p.1", status: "open", dependencies: [] }]);
-    const r = run(["bun", LAND], inputs({ INPUTS_WAVE: "[]" }));
-    expect(r.json()).toMatchObject({ outcome: "held", parent: "", reason: "the seam gate held p.1 back and took it out of its epic" });
+    const r = run(["bun", LAND], inputs());
+    expect(r.json()).toMatchObject({ outcome: "held", parent: "", reason: "the seam gate took p.1 out of its epic" });
+  });
+
+  test("a bead that never had an epic is not called held when its slice did not merge", () => {
+    show("p.1", [{ id: "p.1", status: "open", dependencies: [] }]);
+    const r = run(["bun", LAND], inputs({ INPUTS_EPIC: "" }));
+    expect(r.json()).toMatchObject({ outcome: "not_merged", parent: "" });
   });
 
   test("not_merged when the bead is still open after its slice, and nothing is freed", () => {
@@ -216,27 +218,10 @@ describe("land", () => {
 
   test.each([
     ["an unknown verdict", { INPUTS_VERDICT: "maybe" }, "verdict must be"],
-    ["a wave that is not JSON", { INPUTS_WAVE: "p.1" }, "wave is not JSON"],
-    ["a wave that is not a list", { INPUTS_WAVE: '"p.1"' }, "wave must be a JSON array"],
   ])("refuses %s", (_name, extra, message) => {
     const r = run(["bun", LAND], inputs(extra));
     expect(r.code).toBe(1);
     expect(r.stderr).toContain(message);
-  });
-});
-
-describe("apply-seams", () => {
-  test("is implement-in-waves's settling, for a wave of one", () => {
-    const r = run(["bun", APPLY_SEAMS], {
-      INPUTS_BEADS_DIR: "/b",
-      INPUTS_CANDIDATES: '["p.1"]',
-      INPUTS_PROPOSAL: JSON.stringify({ wave: ["p.1"], seams: [{ id: "p.1", seams: "s", scenarios: "c" }], not_this_epic: [] }),
-      WORKFLOW_ID: "w",
-      BD_OUT_show: output("bd-show", '[{"notes":""}]'),
-    });
-    expect(r.code).toBe(0);
-    expect(r.json()).toEqual({ beads: ["p.1"], tried: ["p.1"] });
-    expect(calls("bd").some((line) => line.includes("update p.1"))).toBe(true);
   });
 });
 
@@ -398,17 +383,24 @@ describe("workflow wiring", () => {
   test("both includes of the seam gate bind its required inputs and nothing it does not declare", () => {
     const required = Object.entries(gate.inputs).filter(([, spec]: any) => spec.required).map(([name]) => name);
     const waves = load("implement-in-waves");
-    for (const wf of [start, waves]) {
+    const slice = load("implement-slice");
+    for (const wf of [slice, waves]) {
       const seams = node(wf, "seams");
       expect(seams.include).toBe("seam-gate");
       expect(Object.keys(seams.with).filter((name) => !(name in gate.inputs))).toEqual([]);
       expect(required.filter((name) => !(name in seams.with))).toEqual([]);
     }
-    expect(node(start, "seams").with).toEqual({
-      candidates: "$check.output.candidates",
+    expect(node(slice, "seams").with).toEqual({
+      candidates: "$siblings.output.candidates",
       beads_dir: "$INPUTS.beads_dir",
-      in_flight: "$check.output.in_flight",
+      in_flight: "$siblings.output.in_flight",
     });
+    expect(node(start, "seams")).toBeUndefined();
+  });
+
+  test("start-slice's slice plans its own seams, and a wave's does not", () => {
+    expect(node(start, "slices").with).toEqual({ beads_dir: "$INPUTS.beads_dir", plan_seams: "true" });
+    expect(node(load("implement-in-waves"), "slices").with).toEqual({ beads_dir: "$INPUTS.beads_dir", plan_seams: "false" });
   });
 
   test("the run's outcome is land's, and the trigger's outcome is one land can end with", () => {
@@ -425,10 +417,10 @@ describe("workflow wiring", () => {
     const checked = run(["bun", CHECK], { INPUTS_BEAD: "p.2", INPUTS_BEADS_DIR: "/b" });
     expect(Object.keys(checked.json()).sort()).toEqual([...node(start, "check").output_format.required].sort());
 
-    const landed = run(["bun", LAND], { INPUTS_BEAD: "p.2", INPUTS_BEADS_DIR: "/b", INPUTS_VERDICT: "closed", INPUTS_WAVE: "[]" });
+    const landed = run(["bun", LAND], { INPUTS_BEAD: "p.2", INPUTS_BEADS_DIR: "/b", INPUTS_VERDICT: "closed", INPUTS_EPIC: "p" });
     expect(Object.keys(landed.json()).sort()).toEqual([...node(start, "land").output_format.required].sort());
-    expect(node(start, "land").with).toEqual({ verdict: "$check.output.verdict", wave: "$apply-seams.output.beads" });
-    expect(node(start, "slices").fan_out.items).toBe("$apply-seams.output.beads");
+    expect(node(start, "land").with).toEqual({ verdict: "$check.output.verdict", epic: "$check.output.parent" });
+    expect(node(start, "slices").fan_out.items).toBe("$check.output.candidates");
 
     runRecord("w");
     byArgs("archon", "trigger whoami --json", JSON.stringify({ runAsUserId: "u" }));

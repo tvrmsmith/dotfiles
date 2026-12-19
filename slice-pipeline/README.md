@@ -9,11 +9,11 @@ just this one.
 ```
 bin/slice-wave                     every non-trivial rule, driven by bats
 bin/wave-status                    where a wave chain stands, read from Archon
-workflows/implement-slice/         one slice: the workflow and its offline fixtures
+workflows/implement-slice/         one slice, optionally behind its own seam gate: the workflow and its offline fixtures
 workflows/implement-in-waves/      a parent's children, wave by wave, each behind a seam gate
 workflows/plan-epic/               a parent's children, each started as its blockers merge
-workflows/start-slice/             one child of that epic: check, seam gate, slice, and what it freed
-workflows/seam-gate/               the seam gate both include
+workflows/start-slice/             one child of that epic: check, slice, and what it freed
+workflows/seam-gate/               the seam gate a wave, or a slice that plans its own, includes
 tests/                             the suites, their helpers, and the runner
 ```
 
@@ -303,17 +303,32 @@ Each start-slice is one bead, on that bead's item:
 1. `check` reads the bead. A closed bead ends `closed`, a claimed one or one
    with open children `skipped`, and one with an open blocker `waiting`.
    Nothing else runs for those.
-2. The seam gate, the same one a wave uses, for a wave of one. Its collision
-   check covers the siblings being built and the ones free to start beside
-   it. So the first few children plan-epic starts each get their own gate,
-   and each gate names the others.
-3. `apply-seams` writes the approved seams and scenarios to the bead's notes.
-4. implement-slice builds it in its own worktree, exactly as in a wave.
-5. `land` reads the bead back. Closed means `merged`: it names each open,
+2. implement-slice builds it in its own worktree with `plan_seams` on, so
+   the slice plans its own seams first (see Plan seams in the slice below).
+3. `land` reads the bead back. Closed means `merged`: it names each open,
    unclaimed sibling that waited on this bead and has no open blocker left,
    which the trigger starts, and closes the parent after its last child.
-   Otherwise the run ends `not_merged` (released, or a failed review left it
-   claimed) or `held` (the gate dropped it or took it out of the epic).
+   Otherwise the run ends `not_merged` (the gate held it back, it was
+   released, or a failed review left it claimed) or `held` (the gate took it
+   out of the epic).
+
+### Plan seams in the slice
+
+implement-slice takes `plan_seams`, off by default. A wave leaves it off,
+since its own seam gate already agreed every slice's seams. start-slice turns
+it on, and so can a slice started by hand (`--input plan_seams=true`). With
+it on, three nodes run before the bead is claimed:
+
+1. `siblings` lists the bead's open siblings that are being built or are free
+   to start beside it.
+2. The seam gate, the same one a wave uses, for a slice of one. Its collision
+   check covers those siblings, so the first few children plan-epic starts
+   each get their own gate, and each gate names the others. The bead stays
+   unclaimed while it waits, so a sibling's gate counts it as free to start.
+3. `apply-seams` writes the approved seams and scenarios to the bead's notes,
+   under `implement-slice run <id>`, or takes it out of the epic. A bead the
+   gate held back or took out is never claimed: the run ends merged false
+   and leaves it open and unclaimed.
 
 At most three start-slice runs of a project hold a slot at once, the
 `slice-pipeline` resource, and the rest queue. A run paused at its seam or

@@ -15,7 +15,7 @@
 fixture:
   expect: failed
   fail-node: claim
-  reached: [verify, validate, review-round, review, merge]
+  reached: [siblings, apply-seams, verify, validate, review-round, review, merge]
   inputs:
     bead: demo-slice-1
     beads_dir: /tmp/beads
@@ -50,3 +50,10 @@ merge:
   pr_number: 0
   pr_url: ""
   reason: "the slice was not approved in review, so nothing was merged"
+siblings:
+  plan: false
+  candidates: [demo-slice-1]
+  in_flight: []
+apply-seams:
+  beads: [demo-slice-1]
+  dispatch: true

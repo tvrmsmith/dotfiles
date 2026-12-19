@@ -4,7 +4,7 @@
 # fails this fixture with a missing-stub error.
 fixture:
   expect: paused
-  reached: [claim, build, verify, validate, review-round]
+  reached: [siblings, apply-seams, claim, build, verify, validate, review-round]
   inputs:
     bead: demo-slice-1
     beads_dir: /tmp/beads
@@ -38,3 +38,10 @@ review-round:
   head_sha: 1f0c6a4e2b7d9c3a5e8f10b2d4c6a8e0f2b4d6c8
   question: "Review owner/repo#42 at 1f0c6a4e2b7d9c3a5e8f10b2d4c6a8e0f2b4d6c8."
   reason: ""
+siblings:
+  plan: false
+  candidates: [demo-slice-1]
+  in_flight: []
+apply-seams:
+  beads: [demo-slice-1]
+  dispatch: true

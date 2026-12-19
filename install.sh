@@ -398,8 +398,8 @@ link_slice_pipeline() {
 	# Running the workflow works through this link. `archon workflow test` does
 	# not, because fixture discovery alone refuses to follow a symlink; the
 	# suite in slice-pipeline/tests copies the tree instead.
-	# seam-gate is included by implement-in-waves and start-slice, and
-	# start-slice's apply-seams imports implement-in-waves's, so they all go
+	# seam-gate is included by implement-in-waves and implement-slice, and
+	# implement-slice's apply-seams runs implement-in-waves's, so they all go
 	# in together.
 	for workflow in seam-gate implement-slice implement-in-waves start-slice plan-epic; do
 		ln -sfn "$src/workflows/$workflow" \

@@ -1,10 +1,9 @@
-# A blocker is still open. No proposal is asked for and no slice starts:
-# propose, seam-gate and the slice are unstubbed, so reaching any fails the
-# fixture. apply-seams settles nothing, the fan-out completes with no child,
-# and land reports the wait.
+# A blocker is still open. No slice starts: the slice is unstubbed, so
+# reaching it fails the fixture. The fan-out completes with no child, and
+# land reports the wait.
 fixture:
   expect: completed
-  reached: [check, apply-seams, slices, land]
+  reached: [check, slices, land]
   inputs:
     bead: demo.3
     beads_dir: /tmp/beads
@@ -15,10 +14,6 @@ check:
   verdict: waiting
   reason: demo.3 waits on demo.1
   candidates: []
-  in_flight: []
-apply-seams:
-  beads: []
-  tried: []
 land:
   outcome: waiting
   bead: demo.3

@@ -12,7 +12,7 @@
 fixture:
   expect: failed
   fail-node: [review-round, review]
-  reached: [claim, build, verify, validate]
+  reached: [siblings, apply-seams, claim, build, verify, validate]
   inputs:
     bead: demo-slice-1
     beads_dir: /tmp/beads
@@ -40,3 +40,10 @@ validate:
   fix_rounds: 1
   record_posted: true
   reason: ""
+siblings:
+  plan: false
+  candidates: [demo-slice-1]
+  in_flight: []
+apply-seams:
+  beads: [demo-slice-1]
+  dispatch: true

@@ -1,0 +1,21 @@
+# With plan_seams true and nobody answering the seam gate yet, the run pauses
+# there before the bead is claimed: apply-seams, claim and everything after
+# them are unstubbed.
+fixture:
+  expect: paused
+  reached: [siblings, propose]
+  inputs:
+    bead: demo-slice-1
+    beads_dir: /tmp/beads
+    plan_seams: "true"
+
+siblings:
+  plan: true
+  candidates: [demo-slice-1]
+  in_flight: []
+propose:
+  question: "demo-slice-1 dispatches."
+  wave: [demo-slice-1]
+  seams:
+    - {id: demo-slice-1, seams: "nothing in the bead or the code constrains this slice", scenarios: "the bead has no behavioural acceptance criteria"}
+  not_this_epic: []

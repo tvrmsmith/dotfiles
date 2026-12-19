@@ -1,0 +1,71 @@
+# Plans its own seams, then merges: with plan_seams true, the seam gate sees
+# the sibling being built beside it as in flight, the engineer approves,
+# apply-seams dispatches the bead, and the slice runs as in merged.stubs.yaml.
+# `release` is left unstubbed, as there.
+fixture:
+  expect: completed
+  reached: [siblings, propose, seam-gate, apply-seams, claim, build, verify, validate, review-round, review, merge, close]
+  resolved-text-contains:
+    propose: "must not collide with: [\"demo-slice-2\"]"
+    review-round: "--delivered true --pr 42 --repo 'owner/repo'"
+    merge: "--approved true --head-sha '1f0c6a4e2b7d9c3a5e8f10b2d4c6a8e0f2b4d6c8'"
+  inputs:
+    bead: demo-slice-1
+    beads_dir: /tmp/beads
+    plan_seams: "true"
+
+claim:
+  bead: demo-slice-1
+  beads_dir: /tmp/beads
+  branch: slice/demo-slice-1
+build: "the slice is built and committed"
+verify:
+  verified: true
+  committed: true
+  tests_touched: true
+  branch: slice/demo-slice-1
+  sha: 1f0c6a4e2b7d9c3a5e8f10b2d4c6a8e0f2b4d6c8
+  reason: ""
+  waivers: []
+  waivers_error: ""
+validate:
+  delivered: true
+  outcome: checks-passed
+  pr_number: 42
+  pr_url: https://github.com/owner/repo/pull/42
+  repo: owner/repo
+  fix_rounds: 1
+  record_posted: true
+  reason: ""
+review-round:
+  outcome: approved
+  approved: true
+  head_sha: 1f0c6a4e2b7d9c3a5e8f10b2d4c6a8e0f2b4d6c8
+  question: ""
+  reason: ""
+merge:
+  merged: true
+  strategy: squash
+  pr_number: 42
+  pr_url: https://github.com/owner/repo/pull/42
+  reason: ""
+close:
+  closed: true
+  worktree_removed: true
+  reason: ""
+siblings:
+  plan: true
+  candidates: [demo-slice-1]
+  in_flight: [demo-slice-2]
+propose:
+  question: "demo-slice-1 dispatches; no collision with demo-slice-2."
+  wave: [demo-slice-1]
+  seams:
+    - {id: demo-slice-1, seams: "nothing in the bead or the code constrains this slice", scenarios: "the bead has no behavioural acceptance criteria"}
+  not_this_epic: []
+seam-gate:
+  decision: approve
+  text: ""
+apply-seams:
+  beads: [demo-slice-1]
+  dispatch: true

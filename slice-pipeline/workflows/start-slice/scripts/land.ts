@@ -6,9 +6,10 @@
 //               blocker is now closed; the slice-pipeline trigger starts a
 //               start-slice for each of them. When no child of the parent is
 //               left open, the parent is closed.
-//   not_merged  a slice ran and the bead is still open: it was released, or
-//               its review failed and left it claimed.
-//   held        the seam gate dropped the bead, or took it out of the epic.
+//   not_merged  a slice ran and the bead is still open: it was released, its
+//               review failed and left it claimed, or its seam gate held it
+//               back, which leaves it open and unclaimed like a release.
+//   held        the slice's seam gate took the bead out of its epic.
 //   waiting     check found an open blocker. Nothing ran.
 //   closed      check found the bead already closed. Nothing ran.
 //   skipped     check found the bead claimed, or holding open children.
@@ -28,16 +29,12 @@ function refuse(reason: string): never {
 const bead = process.env.INPUTS_BEAD ?? "";
 const beadsDir = process.env.INPUTS_BEADS_DIR ?? "";
 const verdict = process.env.INPUTS_VERDICT ?? "";
+// The parent check read before the slice ran: a bead that had one and has
+// none now was taken out of its epic by the seam gate.
+const epic = process.env.INPUTS_EPIC ?? "";
 if (bead === "") refuse("bead is empty");
 if (beadsDir === "") refuse("beads_dir is empty");
 if (!["ready", "waiting", "closed", "skipped"].includes(verdict)) refuse(`verdict must be ready, waiting, closed or skipped, not ${verdict}`);
-let wave: unknown;
-try {
-  wave = JSON.parse(process.env.INPUTS_WAVE || "[]");
-} catch {
-  refuse(`wave is not JSON: ${process.env.INPUTS_WAVE}`);
-}
-if (!Array.isArray(wave)) refuse(`wave must be a JSON array, not ${process.env.INPUTS_WAVE}`);
 const env = { ...process.env, BEADS_DIR: beadsDir };
 
 function bdJson(args: string[]): unknown {
@@ -79,10 +76,12 @@ const parent = typeof shown.parent === "string" ? shown.parent : "";
 
 if (verdict !== "ready") {
   print(verdict, `check found ${bead} ${verdict}, so no slice ran`, parent);
-} else if (!wave.includes(bead)) {
-  print("held", `the seam gate held ${bead} back${parent === "" ? " and took it out of its epic" : ""}`, parent);
+} else if (shown.status !== "closed" && epic !== "" && parent === "") {
+  print("held", `the seam gate took ${bead} out of its epic`, parent);
+} else if (shown.status !== "closed" && String(shown.assignee ?? "") === "") {
+  print("not_merged", `${bead} is still ${shown.status} and unclaimed: its seam gate held it back, or its slice was released`, parent);
 } else if (shown.status !== "closed") {
-  print("not_merged", `${bead} is still ${shown.status}${shown.assignee ? `, claimed by ${shown.assignee}` : ""} after its slice`, parent);
+  print("not_merged", `${bead} is still ${shown.status}, claimed by ${shown.assignee}, after its slice`, parent);
 } else if (parent === "") {
   print("merged", `${bead} merged; it has no parent, so it frees no sibling`, parent);
 } else {

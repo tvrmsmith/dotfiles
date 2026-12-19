@@ -2,9 +2,10 @@ name: start-slice
 description: |
   Build one child bead of an epic as soon as its blockers are closed, rather
   than waiting for a whole wave. Each run is one bead: check that it is open,
-  unclaimed and unblocked, pause on the seam gate where an engineer approves
-  its seams and scenarios against the siblings being built beside it, run
-  implement-slice in its own worktree, and report where the bead landed. When
+  unclaimed and unblocked, run implement-slice in its own worktree with
+  plan_seams on, so the slice pauses on the seam gate where an engineer
+  approves its seams and scenarios against the siblings being built beside
+  it, and report where the bead landed. When
   it merges, the run names the siblings it freed, and the slice-pipeline
   trigger that plan-epic registers starts a start-slice for each of them. The
   epic's last merge closes the epic.
@@ -17,8 +18,8 @@ description: |
 
 model: large
 
-# Like implement-in-waves: the run only reads the code and tracker and settles
-# its bead's notes, and its slice gets its own worktree from the fan-out.
+# Like implement-in-waves: the run only reads the tracker, and its slice gets
+# its own worktree from the fan-out.
 worktree:
   enabled: false
 
@@ -53,8 +54,8 @@ inputs:
       Required for the same reason implement-slice requires it.
 
 nodes:
-  # ready, waiting, closed or skipped, and on ready the siblings the seam gate checks
-  # the proposal against: claimed ones, and ones free to start alongside.
+  # ready, waiting, closed or skipped. On ready, candidates is [bead], the
+  # slice to dispatch.
   - id: check
     runtime: bun
     script: check
@@ -67,62 +68,34 @@ nodes:
         verdict: {type: string, enum: [ready, waiting, closed, skipped]}
         reason: {type: string}
         candidates: {type: array}
-        in_flight: {type: array}
-      required: [bead, parent, verdict, reason, candidates, in_flight]
-
-  # The shared seam gate, for a wave of one, skipped unless the bead is ready.
-  - id: seams
-    depends_on: [check]
-    when: "$check.output.verdict == 'ready'"
-    include: seam-gate
-    with:
-      candidates: $check.output.candidates
-      beads_dir: $INPUTS.beads_dir
-      in_flight: $check.output.in_flight
-
-  # Writes the approved seams and scenarios to the bead's notes, or takes it
-  # out of the epic. Runs with no proposal when the gate was skipped, and
-  # then dispatches nothing.
-  - id: apply-seams
-    depends_on: [check, seams]
-    trigger_rule: none_failed_min_one_success
-    runtime: bun
-    script: apply-seams
-    timeout: 120000
-    with:
-      candidates: $check.output.candidates
-      proposal: {from: $seams.output, if_skipped: "{}"}
-    output_format:
-      type: object
-      properties:
-        beads: {type: array}
-        tried: {type: array}
-      required: [beads, tried]
+      required: [bead, parent, verdict, reason, candidates]
 
   # The slice itself, in its own worktree: zero or one child. implement-slice
-  # decides where the bead lands; a failed slice leaves a failure marker and
-  # land reads the bead.
+  # plans its seams first (plan_seams), against the siblings claimed or free
+  # to start beside it, and decides where the bead lands; a failed slice
+  # leaves a failure marker and land reads the bead.
   - id: slices
-    depends_on: [apply-seams]
+    depends_on: [check]
     workflow: implement-slice
     isolation: worktree
     with:
       beads_dir: $INPUTS.beads_dir
+      plan_seams: "true"
     fan_out:
-      items: $apply-seams.output.beads
+      items: $check.output.candidates
       as: bead
       max_parallel: all
 
   # Reads the bead back from bd, names the siblings a merge freed, and closes
   # the epic after its last child. The returns node: its outcome is the run's.
   - id: land
-    depends_on: [check, apply-seams, slices]
+    depends_on: [check, slices]
     runtime: bun
     script: land
     timeout: 120000
     with:
       verdict: $check.output.verdict
-      wave: $apply-seams.output.beads
+      epic: $check.output.parent
     output_format:
       type: object
       properties:
