@@ -47,13 +47,16 @@ describe("siblings", () => {
       listed("p.3", "in_progress", [], { assignee: "archon" }),
       listed("p.4", "open", ["p.1"]),
       listed("p.5", "open", ["p.2"]), // waits on this bead
-      listed("p.6", "open", ["outside.1"]), // a blocker outside the epic counts as open
+      listed("p.6", "open", ["outside.1"]), // a blocker outside the epic, still open
+      listed("p.8", "open", ["outside.2"]), // a blocker outside the epic, closed
       listed("p.7", "open", [], { assignee: "sam" }), // claimed by hand, not started
       { id: "p.4.1", status: "open", parent: "p.4", dependencies: [] }, // a grandchild
     ]));
+    byArgs("bd", "show outside.1 --json", JSON.stringify([{ id: "outside.1", status: "open" }]));
+    byArgs("bd", "show outside.2 --json", JSON.stringify([{ id: "outside.2", status: "closed" }]));
     const r = run(["bun", SIBLINGS], inputs);
     expect(r.code).toBe(0);
-    expect(r.json()).toEqual({ plan: true, candidates: ["p.2"], in_flight: ["p.3", "p.4"] });
+    expect(r.json()).toEqual({ plan: true, candidates: ["p.2"], in_flight: ["p.3", "p.4", "p.8"] });
     expect(calls("bd").every((line) => line.startsWith("/tracker/.beads\t"))).toBe(true);
   });
 

@@ -58,21 +58,27 @@ const parent = (shown[0] as { parent?: unknown }).parent;
 
 let inFlight: string[] = [];
 if (typeof parent === "string" && parent !== "") {
-  // Siblings come from one list of the parent's children, closed ones
-  // included, so a blocker's status is read from the same snapshot. A blocker
-  // outside the epic is not in it and counts as open: such a sibling cannot
-  // start alongside this bead without a plan-epic rerun.
   const listed = bdJson(["list", "--parent", parent, "--all", "--json", "--limit", "0"]);
   if (!Array.isArray(listed)) refuse(`bd list --parent ${parent} printed JSON that is not a list`);
   const siblings = (listed as Listed[]).filter((row) => row.parent === parent && row.id !== bead);
   const statusOf = new Map(siblings.map((row) => [String(row.id), String(row.status)]));
+  // A blocker outside the epic is not in the list, so its status is read
+  // from bd, once each.
+  const closed = (id: string): boolean => {
+    if (!statusOf.has(id)) {
+      const blocker = bdJson(["show", id, "--json"]);
+      if (!Array.isArray(blocker) || blocker.length === 0) refuse(`bd show ${id} found nothing`);
+      statusOf.set(id, String((blocker[0] as Listed).status));
+    }
+    return statusOf.get(id) === "closed";
+  };
   inFlight = siblings
     .filter((row) => {
       if (row.status === "in_progress") return true;
       if (row.status !== "open" || String(row.assignee ?? "") !== "") return false;
       return (row.dependencies ?? [])
         .filter((dep) => dep.type === "blocks")
-        .every((dep) => statusOf.get(String(dep.depends_on_id)) === "closed");
+        .every((dep) => closed(String(dep.depends_on_id)));
     })
     .map((row) => String(row.id));
 }
