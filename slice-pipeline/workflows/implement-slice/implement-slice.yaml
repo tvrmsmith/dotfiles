@@ -6,13 +6,17 @@ description: |
   a review tab on that pull request and wait at a native gate for an
   engineer's empty send,
   merge the head they approved, and close the bead once the forge confirms the
-  merge. The slice's spec lives in the bead's `design` field, the wave's
-  agreed seams in its `notes` field. Verify reads the branch, not a model's
-  self-report, review reads the review tool, not a prompt, and merge reads the
-  forge, not the merge command's exit status.
+  merge. The slice's spec lives in the bead's `design` field, its agreed
+  seams and scenarios in its `notes` field. With plan_seams true, the slice
+  plans its own seams first, at the shared seam gate, against the siblings
+  being built beside it; with it false, the default, the caller already
+  agreed them (implement-in-waves plans a whole wave). Verify reads the
+  branch, not a model's self-report, review reads the review tool, not a
+  prompt, and merge reads the forge, not the merge command's exit status.
 
   Use when: a bead is ready and its spec lives in the bead. Run one per slice,
-  normally as a fan_out child.
+  normally as a fan_out child: implement-in-waves leaves plan_seams off,
+  start-slice turns it on.
   NOT for: deciding what to build, or work that cannot land independently.
 
 model: large
@@ -35,12 +39,72 @@ inputs:
       Absolute path to the canonical beads directory. Required because Archon
       works from its own clone, where the embedded database directory is
       gitignored and therefore absent.
+  plan_seams:
+    default: "false"
+    description: >-
+      "true" to plan this slice's seams and scenarios at the seam gate before
+      it is claimed, against its claimed and ready siblings. "false" when the
+      caller agreed them already and they are in the bead's notes.
 
 nodes:
+  # Whether to plan seams here, and the siblings to plan against. With
+  # plan_seams false it reads nothing and the seam gate below is skipped.
+  - id: siblings
+    runtime: bun
+    script: siblings
+    timeout: 120000
+    output_format:
+      type: object
+      properties:
+        plan: {type: boolean}
+        candidates: {type: array}
+        in_flight: {type: array}
+      required: [plan, candidates, in_flight]
+
+  # The shared seam gate, for a slice of one, only when plan_seams is true. It
+  # runs before claim, so while the engineer reads the proposal the bead is
+  # still unclaimed, and a sibling's seam gate sees it as one that may start
+  # alongside its own.
+  - id: seams
+    depends_on: [siblings]
+    when: "$siblings.output.plan == true"
+    include: seam-gate
+    with:
+      candidates: $siblings.output.candidates
+      beads_dir: $INPUTS.beads_dir
+      in_flight: $siblings.output.in_flight
+
+  # Writes the approved seams and scenarios to the bead's notes, or takes it
+  # out of its epic, and says whether to build it. Runs with no proposal when
+  # the gate was skipped, and then dispatches the bead as it is.
+  - id: apply-seams
+    depends_on: [siblings, seams]
+    trigger_rule: none_failed_min_one_success
+    runtime: bun
+    script: apply-seams
+    timeout: 120000
+    with:
+      plan: $siblings.output.plan
+      candidates: $siblings.output.candidates
+      proposal: {from: $seams.output, if_skipped: "{}"}
+    output_format:
+      type: object
+      properties:
+        beads: {type: array}
+        dispatch: {type: boolean}
+      required: [beads, dispatch]
+
   # Timeout covers real network calls, not a bare `bd update`: claim checks
   # the target repo through gh and its validator, and on a no-mistakes target
   # can drive up to 3 branch-sync rounds before it claims the bead.
+  #
+  # A bead the seam gate held back or took out of its epic is never claimed.
+  # Everything after claim then runs as it does after a failed claim: verify
+  # credits nothing, validate, review and merge short-circuit, the run ends
+  # merged false, and release, which needs a claim, leaves the bead alone.
   - id: claim
+    depends_on: [apply-seams]
+    when: "$apply-seams.output.dispatch == true"
     timeout: 600000
     bash: slice-wave claim --bead "$INPUTS_BEAD" --beads-dir "$INPUTS_BEADS_DIR"
     output_format:
@@ -179,7 +243,7 @@ nodes:
   # fails, or the pull request is closed or merged outside the pipeline, fails
   # this node and skips merge, close and release behind it. The run fails with
   # the bead still claimed by it and the pull request left open, and
-  # `archon workflow resume <run-id>` re-enters review. Releasing the bead
+  # `archon workflow resume --run <run-id>` re-enters review. Releasing the bead
   # there would hand a slice with an open, reviewed pull request back to the
   # frontier for a second worker to build again.
   #

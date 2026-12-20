@@ -50,11 +50,11 @@ One glob for `**/*.feature` per suite the slice touches settles it.
 
 ### At the seam gate
 
-The proposal carries each slice's new and changed scenarios in full, grouped by the feature file they belong in, or by suite marked not persisted. An existing scenario the slice keeps is referenced by name only. Scenarios only: step definitions and test code are the build's. Approval appends them to the bead's notes under a `Scenarios agreed in implement-in-waves run <id>:` header, beside the seams.
+The proposal carries each slice's new and changed scenarios in full, grouped by the feature file they belong in, or by suite marked not persisted. An existing scenario the slice keeps is referenced by name only. Scenarios only: step definitions and test code are the build's. Approval appends them to the bead's notes under a `Scenarios agreed in <workflow> run <id>:` header (implement-in-waves for a wave, implement-slice for a slice that plans its own), beside the seams.
 
 ### In the build
 
-The latest `Scenarios agreed` block in the bead's notes is the **starting set**. A bead carrying none, a slice built outside the waves, gets its scenarios derived as above.
+The latest `Scenarios agreed` block in the bead's notes is the **starting set**. A bead carrying none, a slice built with no seam gate, gets its scenarios derived as above.
 
 - **Refine** freely, meaning unchanged: split a scenario, add example rows, reword steps to fit existing step definitions.
 - **A new scenario, or a change of meaning**, proceeds unblocked and is **unapproved** until the engineer rules on it. Attended, present it and wait. Unattended, name it in the §8 report's `unapproved scenarios` field and in an `Unapproved-Scenario:` commit trailer, which slice-pipeline copies onto the pull request, so the engineer approves or rejects it at review before merge.

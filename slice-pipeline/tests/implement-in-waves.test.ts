@@ -2,10 +2,11 @@
 // person run them, with `bd` and `archon` replaced by stubs on PATH. Each stub
 // appends its argv to a log and prints what the test told it to.
 
-import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { beforeEach, describe, expect, test } from "bun:test";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
+import { bin, byArgs, calls, output, run, runRecord, starts, useStubs } from "./helpers/script-stubs.ts";
 
 const ROOT = resolve(import.meta.dir, "..");
 const READY = join(ROOT, "workflows/implement-in-waves/scripts/ready.ts");
@@ -22,70 +23,7 @@ const WAVE_STATUS = join(ROOT, "bin/wave-status");
 const FINAL = join(import.meta.dir, "fixtures/wave/runs-final.json");
 const MIDRUN = join(import.meta.dir, "fixtures/wave/runs-midrun.json");
 
-let bin: string;
-
-// A stub that logs `<BEADS_DIR>\t<argv>` and prints the file named by
-// <NAME>_OUT, exiting with <NAME>_EXIT. <NAME>_OUT_<subcommand> and
-// <NAME>_EXIT_<subcommand> (bd list, bd show, ...) win over those, and a file
-// byArgs() wrote for the exact argv wins over both.
-function stub(name: string) {
-  const path = join(bin, name);
-  const upper = name.toUpperCase();
-  writeFileSync(
-    path,
-    `#!/bin/bash
-printf '%s\\t%s\\n' "\${BEADS_DIR:-}" "$*" >> "${bin}/${name}.log"
-out="${upper}_OUT_\${1:-}"; out="\${!out:-\${${upper}_OUT:-}}"
-exact="${bin}/${name}.by-args/$(printf '%s' "$*" | tr ' /' '__')"; [ -f "$exact" ] && out="$exact"
-code="${upper}_EXIT_\${1:-}"; code="\${!code:-\${${upper}_EXIT:-0}}"
-[ -n "$out" ] && cat "$out"
-exit "$code"
-`,
-  );
-  chmodSync(path, 0o755);
-}
-
-function output(name: string, text: string): string {
-  const path = join(bin, `${name}.out`);
-  writeFileSync(path, text);
-  return path;
-}
-
-// Makes stub `name` print `text` when called with exactly `args`.
-function byArgs(name: string, args: string, text: string) {
-  mkdirSync(join(bin, `${name}.by-args`), { recursive: true });
-  writeFileSync(join(bin, `${name}.by-args`, args.replace(/[ /]/g, "_")), text);
-}
-
-function calls(name: string): string[] {
-  try {
-    return readFileSync(join(bin, `${name}.log`), "utf8").trimEnd().split("\n").filter(Boolean);
-  } catch {
-    return [];
-  }
-}
-
-function run(cmd: string[], env: Record<string, string>) {
-  const result = Bun.spawnSync(cmd, {
-    env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, ...env },
-    cwd: bin,
-    stderr: "pipe",
-  });
-  return {
-    code: result.exitCode,
-    stdout: result.stdout.toString(),
-    stderr: result.stderr.toString(),
-    json: () => JSON.parse(result.stdout.toString()),
-  };
-}
-
-beforeEach(() => {
-  bin = realpathSync(mkdtempSync(join(tmpdir(), "implement-in-waves-test.")));
-  stub("bd");
-  stub("archon");
-});
-
-afterEach(() => rmSync(bin, { recursive: true, force: true }));
+useStubs("implement-in-waves-test");
 
 const child = (id: string, parent = "p") => ({ id, parent, status: "open" });
 
@@ -211,31 +149,52 @@ describe("next", () => {
     expect(calls("archon")).toEqual([]);
   });
 
-  test("starts the next wave detached, in this checkout, carrying the chain and naming this run", () => {
+  test("starts the next wave without following it, in this run's project, carrying the chain and naming this run", () => {
+    runRecord("wave-1-run");
     const r = run(["bun", NEXT], {
       ...inputs(["p.2"], ["p.1", "p.2"]),
-      ARCHON_OUT: output("archon", '{"runId":"wave-2-run","transcriptPath":"/t","logPath":"/l"}'),
+      ARCHON_OUT: output("archon", '{"ok":true,"runId":"wave-2-run","status":"pending"}'),
     });
     expect(r.code).toBe(0);
     expect(r.json().next_run).toBe("wave-2-run");
-    const [, argv] = calls("archon")[0].split("\t");
-    expect(argv).toContain("workflow run implement-in-waves --detach --json --cwd ");
-    expect(argv).toContain(`--cwd ${bin}`);
+    expect(starts()).toHaveLength(1);
+    const argv = starts()[0];
+    expect(argv).toContain("workflow run --workflow implement-in-waves --project proj-1 --no-follow --json ");
+    expect(argv).not.toContain("--detach");
+    expect(argv).not.toContain("--cwd");
     expect(argv).toContain(
       '--input parent=p --input beads_dir=/tracker/.beads --input max_slices=2 --input tried=["p.1","p.2"] --input previous=wave-1-run',
     );
   });
 
   test("fails the node when the next wave cannot start, so the chain's end is visible", () => {
+    runRecord("wave-1-run");
     const r = run(["bun", NEXT], { ...inputs(["p.2"], ["p.2"]), ARCHON_EXIT: "1" });
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("starting the next wave exited 1");
   });
 
   test("fails the node when the launch acknowledges no run", () => {
+    runRecord("wave-1-run");
     const r = run(["bun", NEXT], { ...inputs(["p.2"], ["p.2"]), ARCHON_OUT: output("archon", "{}") });
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("names no runId");
+  });
+
+  test("fails the node before starting anything when this run's record cannot be read", () => {
+    byArgs("archon", "workflow get wave-1-run --json", "", 3);
+    const r = run(["bun", NEXT], inputs(["p.2"], ["p.2"]));
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("reading run wave-1-run exited 3");
+    expect(starts()).toEqual([]);
+  });
+
+  test("fails the node before starting anything when this run's record names no project", () => {
+    byArgs("archon", "workflow get wave-1-run --json", '{"id":"wave-1-run"}', 0);
+    const r = run(["bun", NEXT], inputs(["p.2"], ["p.2"]));
+    expect(r.code).toBe(1);
+    expect(r.stderr).toContain("names no project");
+    expect(starts()).toEqual([]);
   });
 });
 
@@ -388,7 +347,8 @@ describe("redispatch", () => {
     ARCHON_OUT: output("archon", '{"runId":"new-wave"}'),
     ...extra,
   });
-  const launched = () => calls("archon").map((line) => line.split("\t")[1]);
+  const launched = starts;
+  beforeEach(() => runRecord("last-wave"));
 
   test("starts a new wave of the chain with the named beads cleared from the tried list", () => {
     const r = run(["bun", REDISPATCH], inputs("p.2", [bead("p.2"), bead("p.3")]));
@@ -396,7 +356,7 @@ describe("redispatch", () => {
     expect(r.json()).toEqual({ next_run: "new-wave", redispatched: ["p.2"] });
     expect(calls("bd")).toEqual(["/tracker/.beads\tlist --parent p --json --limit 0"]);
     expect(launched()).toHaveLength(1);
-    expect(launched()[0]).toContain(`workflow run implement-in-waves --detach --json --cwd ${bin}`);
+    expect(launched()[0]).toContain("workflow run --workflow implement-in-waves --project proj-1 --no-follow --json ");
     expect(launched()[0]).toContain(
       '--input parent=p --input beads_dir=/tracker/.beads --input max_slices=2 --input tried=["p.1","p.3"] --input previous=last-wave',
     );
@@ -434,14 +394,14 @@ describe("redispatch", () => {
     const r = run(["bun", REDISPATCH], inputs(text, children, extra));
     expect(r.code).toBe(1);
     expect(r.stderr).toContain(message);
-    expect(calls("archon")).toEqual([]);
+    expect(launched()).toEqual([]);
   });
 
   test("fails the node when bd cannot list the children", () => {
     const r = run(["bun", REDISPATCH], inputs("p.2", [], { BD_EXIT_list: "2" }));
     expect(r.code).toBe(1);
     expect(r.stderr).toContain("bd list exited 2");
-    expect(calls("archon")).toEqual([]);
+    expect(launched()).toEqual([]);
   });
 
   test("fails the node when the new wave cannot start", () => {
@@ -486,7 +446,11 @@ describe("implement-in-waves.yaml wiring", () => {
   });
 
   test("apply-seams reads the proposal the seam gate approved, and slices and next dispatch only its settled wave", () => {
-    const group = node("seams").loop_group;
+    expect(node("seams").include).toBe("seam-gate");
+    expect(node("seams").with).toEqual({ candidates: "$ready.output.beads", beads_dir: "$INPUTS.beads_dir", in_flight: "[]" });
+    const block = Bun.YAML.parse(readFileSync(join(ROOT, "workflows/seam-gate/seam-gate.yaml"), "utf8")) as any;
+    expect(block.returns).toEqual({ node: "seams" });
+    const group = block.nodes.find((n: any) => n.id === "seams").loop_group;
     const propose = group.nodes.find((n: any) => n.id === "propose");
     const gate = group.nodes.find((n: any) => n.id === "seam-gate");
     expect(gate.depends_on).toEqual(["propose"]);
@@ -510,6 +474,7 @@ describe("implement-in-waves.yaml wiring", () => {
     ["an empty wave", [] as string[]],
     ["a wave that dispatched", ["p.1"]],
   ])("next's output after %s is what next declares", (_name, wave) => {
+    runRecord("w");
     const r = run(["bun", NEXT], {
       INPUTS_PARENT: "p", INPUTS_BEADS_DIR: "/b", INPUTS_MAX_SLICES: "0",
       INPUTS_WAVE: JSON.stringify(wave), INPUTS_CHAIN: JSON.stringify(wave),
@@ -537,6 +502,7 @@ describe("implement-in-waves.yaml wiring", () => {
     expect(node("redispatch").when).toBe("$end-gate.output.decision == 'redispatch'");
     expect(node("redispatch").with).toEqual({ chain: "$apply-seams.output.tried", text: "$end-gate.output.text" });
 
+    runRecord("w");
     const r = run(["bun", REDISPATCH], {
       INPUTS_PARENT: "p", INPUTS_BEADS_DIR: "/b", INPUTS_MAX_SLICES: "0", INPUTS_CHAIN: '["p.1"]', INPUTS_TEXT: "",
       WORKFLOW_ID: "w", ARCHON_CLI_COMMAND: '["archon"]',
@@ -604,7 +570,7 @@ describe("wave-status", () => {
     const r = status(recorded(MIDRUN), WAVE_1);
     expect(r.json().waves.map((w: Run) => `${w.wave} ${w.status}`)).toEqual(["1 completed", "2 running"]);
     expect(rows(r)).toEqual(["1 wv-2nc.1 merged", "1 wv-2nc.2 released"]);
-    expect(r.json().chain).toBe(`wave 2 is running; stop the chain with: archon workflow cancel ${WAVE_2}`);
+    expect(r.json().chain).toBe(`wave 2 is running; stop the chain with: archon workflow cancel --run ${WAVE_2}`);
   });
 
   test("the table form carries the same rows", () => {

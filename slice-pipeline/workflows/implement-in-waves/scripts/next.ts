@@ -4,13 +4,34 @@
 // is empty when the chain ends here.
 //
 // Reaches Archon through ARCHON_CLI_COMMAND, the CLI the engine hands every
-// script node, so `bun test` can point it at a stub. The run's own checkout is
-// the working directory, which is the target repository the wave was started
-// from.
+// script node, so `bun test` can point it at a stub. The next wave starts in
+// this run's project, which runs it in the project's checkout, the target
+// repository the wave was started from.
 
 function refuse(reason: string): never {
   console.error(`implement-in-waves next: ${reason}`);
   process.exit(1);
+}
+
+// What a refused command said. `--json` puts Archon's refusal on stdout, so
+// stdout stands in when stderr is empty.
+function said(result: { stdout: Buffer; stderr: Buffer }): string {
+  return result.stderr.toString().trim() || result.stdout.toString().trim();
+}
+
+// The project this run belongs to, by id. `workflow run` needs one, and a
+// script node gets no project variable, so the run's own record supplies it.
+function projectOf(cli: string[], runId: string): string {
+  const got = Bun.spawnSync([...cli, "workflow", "get", runId, "--json"], { stderr: "pipe" });
+  if (got.exitCode !== 0) refuse(`reading run ${runId} exited ${got.exitCode}: ${said(got)}`);
+  let run: { codebase_id?: unknown } = {};
+  try {
+    run = JSON.parse(got.stdout.toString());
+  } catch {
+    refuse(`run ${runId}'s record is not JSON: ${got.stdout.toString().trim()}`);
+  }
+  if (typeof run.codebase_id !== "string" || run.codebase_id === "") refuse(`run ${runId}'s record names no project`);
+  return run.codebase_id;
 }
 
 const wave = JSON.parse(process.env.INPUTS_WAVE || "[]") as string[];
@@ -32,7 +53,8 @@ if (wave.length === 0) {
   const launch = Bun.spawnSync(
     [
       ...(cli as string[]),
-      "workflow", "run", "implement-in-waves", "--detach", "--json", "--cwd", process.cwd(),
+      "workflow", "run", "--workflow", "implement-in-waves", "--project", projectOf(cli as string[], runId),
+      "--no-follow", "--json",
       ...input("parent", process.env.INPUTS_PARENT ?? ""),
       ...input("beads_dir", process.env.INPUTS_BEADS_DIR ?? ""),
       ...input("max_slices", process.env.INPUTS_MAX_SLICES || "0"),
@@ -42,7 +64,7 @@ if (wave.length === 0) {
     { stderr: "pipe" },
   );
   if (launch.exitCode !== 0) {
-    refuse(`starting the next wave exited ${launch.exitCode}: ${launch.stderr.toString().trim()}`);
+    refuse(`starting the next wave exited ${launch.exitCode}: ${said(launch)}`);
   }
 
   let ack: { runId?: unknown } = {};

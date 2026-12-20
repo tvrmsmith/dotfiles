@@ -62,9 +62,11 @@ function bd(args: string[]): string {
   return run.stdout.toString();
 }
 
-const header = `Seams agreed in implement-in-waves run ${process.env.WORKFLOW_ID ?? ""}:`;
+// implement-slice runs this same settling for its own seam gate and names itself.
+const source = process.env.SEAMS_WORKFLOW || "implement-in-waves";
+const header = `Seams agreed in ${source} run ${process.env.WORKFLOW_ID ?? ""}:`;
 // The build reads this block as the slice's approved spec (implement-with-subagents' DESIGN.md, Scenarios).
-const scenariosHeader = `Scenarios agreed in implement-in-waves run ${process.env.WORKFLOW_ID ?? ""}:`;
+const scenariosHeader = `Scenarios agreed in ${source} run ${process.env.WORKFLOW_ID ?? ""}:`;
 for (const id of moved) bd(["update", id, "--parent", ""]);
 for (const id of wave) {
   let notes = "";

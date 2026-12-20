@@ -1,0 +1,23 @@
+# A blocker is still open. No slice starts: the slice is unstubbed, so
+# reaching it fails the fixture. The fan-out completes with no child, and
+# land reports the wait.
+fixture:
+  expect: completed
+  reached: [check, slices, land]
+  inputs:
+    bead: demo.3
+    beads_dir: /tmp/beads
+
+check:
+  bead: demo.3
+  parent: demo
+  verdict: waiting
+  reason: demo.3 waits on demo.1
+  candidates: []
+land:
+  outcome: waiting
+  bead: demo.3
+  parent: demo
+  unblocked: []
+  closed_parent: false
+  reason: check found demo.3 waiting, so no slice ran

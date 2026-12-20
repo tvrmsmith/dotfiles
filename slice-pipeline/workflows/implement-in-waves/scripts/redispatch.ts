@@ -19,6 +19,27 @@ function refuse(reason: string): never {
   process.exit(1);
 }
 
+// What a refused command said. `--json` puts Archon's refusal on stdout, so
+// stdout stands in when stderr is empty.
+function said(result: { stdout: Buffer; stderr: Buffer }): string {
+  return result.stderr.toString().trim() || result.stdout.toString().trim();
+}
+
+// The project this run belongs to, by id. `workflow run` needs one, and a
+// script node gets no project variable, so the run's own record supplies it.
+function projectOf(cli: string[], runId: string): string {
+  const got = Bun.spawnSync([...cli, "workflow", "get", runId, "--json"], { stderr: "pipe" });
+  if (got.exitCode !== 0) refuse(`reading run ${runId} exited ${got.exitCode}: ${said(got)}`);
+  let run: { codebase_id?: unknown } = {};
+  try {
+    run = JSON.parse(got.stdout.toString());
+  } catch {
+    refuse(`run ${runId}'s record is not JSON: ${got.stdout.toString().trim()}`);
+  }
+  if (typeof run.codebase_id !== "string" || run.codebase_id === "") refuse(`run ${runId}'s record names no project`);
+  return run.codebase_id;
+}
+
 const parent = process.env.INPUTS_PARENT ?? "";
 const beadsDir = process.env.INPUTS_BEADS_DIR ?? "";
 if (parent === "") refuse("parent is empty");
@@ -84,7 +105,8 @@ const input = (name: string, value: string) => ["--input", `${name}=${value}`];
 const launch = Bun.spawnSync(
   [
     ...(cli as string[]),
-    "workflow", "run", "implement-in-waves", "--detach", "--json", "--cwd", process.cwd(),
+    "workflow", "run", "--workflow", "implement-in-waves", "--project", projectOf(cli as string[], runId),
+    "--no-follow", "--json",
     ...input("parent", parent),
     ...input("beads_dir", beadsDir),
     ...input("max_slices", process.env.INPUTS_MAX_SLICES || "0"),
@@ -93,7 +115,7 @@ const launch = Bun.spawnSync(
   ],
   { stderr: "pipe" },
 );
-if (launch.exitCode !== 0) refuse(`starting the new wave exited ${launch.exitCode}: ${launch.stderr.toString().trim()}`);
+if (launch.exitCode !== 0) refuse(`starting the new wave exited ${launch.exitCode}: ${said(launch)}`);
 
 let ack: { runId?: unknown } = {};
 try {

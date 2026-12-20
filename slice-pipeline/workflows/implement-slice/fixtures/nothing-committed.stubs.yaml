@@ -22,7 +22,7 @@
 # tracks that check).
 fixture:
   expect: completed
-  reached: [claim, build, verify, validate, review-round, review, merge, release]
+  reached: [siblings, apply-seams, claim, build, verify, validate, review-round, review, merge, release]
   inputs:
     bead: demo-slice-1
     beads_dir: /tmp/beads
@@ -64,3 +64,10 @@ merge:
   reason: "the slice was not approved in review, so nothing was merged"
 release:
   released: true
+siblings:
+  plan: false
+  candidates: [demo-slice-1]
+  in_flight: []
+apply-seams:
+  beads: [demo-slice-1]
+  dispatch: true

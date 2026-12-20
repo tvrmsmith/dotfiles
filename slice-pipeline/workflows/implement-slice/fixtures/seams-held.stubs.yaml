@@ -1,0 +1,62 @@
+# The slice's own seam gate holds the bead back: with plan_seams true the
+# engineer drops it from the proposal, so apply-seams settles nothing and
+# dispatches nothing. claim and build are left unstubbed, so claiming a bead
+# nobody approved fails this fixture. Everything after claim runs as it does
+# after a failed claim (see claim-failed.stubs.yaml): verify under all_done
+# credits nothing, validate, review and merge short-circuit, and the run ends
+# merged false. release and close are unstubbed too: a bead this run never
+# claimed is neither released nor closed, and stays open and unclaimed for a
+# later start.
+fixture:
+  expect: completed
+  reached: [siblings, propose, seam-gate, apply-seams, verify, validate, review-round, review, merge]
+  inputs:
+    bead: demo-slice-1
+    beads_dir: /tmp/beads
+    plan_seams: "true"
+
+siblings:
+  plan: true
+  candidates: [demo-slice-1]
+  in_flight: []
+propose:
+  question: "demo-slice-1 dispatches."
+  wave: []
+  seams: []
+  not_this_epic: []
+seam-gate:
+  decision: approve
+  text: "drop demo-slice-1"
+apply-seams:
+  beads: []
+  dispatch: false
+verify:
+  verified: false
+  committed: false
+  tests_touched: false
+  branch: slice/demo-slice-1
+  sha: ""
+  reason: "this worktree is not on slice/demo-slice-1, so this run never claimed it"
+  waivers: []
+  waivers_error: ""
+validate:
+  delivered: false
+  outcome: ""
+  pr_number: 0
+  pr_url: ""
+  repo: ""
+  fix_rounds: 0
+  record_posted: false
+  reason: "verification did not pass, so validation was skipped"
+review-round:
+  outcome: undelivered
+  approved: false
+  head_sha: ""
+  question: ""
+  reason: "the slice was not delivered, so review was skipped"
+merge:
+  merged: false
+  strategy: ""
+  pr_number: 0
+  pr_url: ""
+  reason: "the slice was not approved in review, so nothing was merged"

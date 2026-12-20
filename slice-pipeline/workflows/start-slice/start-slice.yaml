@@ -1,0 +1,108 @@
+name: start-slice
+description: |
+  Build one child bead of an epic as soon as its blockers are closed, rather
+  than waiting for a whole wave. Each run is one bead: check that it is open,
+  unclaimed and unblocked, run implement-slice in its own worktree with
+  plan_seams on, so the slice pauses on the seam gate where an engineer
+  approves its seams and scenarios against the siblings being built beside
+  it, and report where the bead landed. When
+  it merges, the run names the siblings it freed, and the slice-pipeline
+  trigger that plan-epic registers starts a start-slice for each of them. The
+  epic's last merge closes the epic.
+
+  Use when: plan-epic started it, or its trigger did. Start one by hand on a
+  bead plan-epic left waiting with a blocker outside the epic, once that
+  blocker is closed: --item <bead> --input bead=<bead>.
+  NOT for: a bead with open children (plan it as an epic), or a target that is
+  not a git repository Archon can cut worktrees in.
+
+model: large
+
+# Like implement-in-waves: the run only reads the tracker, and its slice gets
+# its own worktree from the fan-out.
+worktree:
+  enabled: false
+
+# Several start-slice runs share the checkout, so none takes the path lock;
+# bd's claim keeps two runs off one bead, and Archon runs one start-slice per
+# item at a time, queueing a second start of the same bead behind the first.
+mutates_checkout: false
+
+# At most three slices of a project are built at once; the trigger and
+# plan-epic queue the rest. Raise it in ~/.archon/config.yaml with
+# concurrency.resources.slice-pipeline. A run paused at its seam or review
+# gate keeps its slot.
+resource:
+  name: slice-pipeline
+  capacity: 3
+
+# The trigger starts dependents only on `merged`. `merged` and `closed` end
+# the bead's item. The other outcomes stop it, which lists it in `archon
+# workflow attention` until a start on it again: `waiting` until its last
+# blocker's merge starts it, `not_merged`, `held` and `skipped` until an
+# engineer looks.
+returns: {node: land, outcome: outcome, ends: [merged, closed]}
+
+inputs:
+  bead:
+    required: true
+    description: The bead to build, a direct child of the epic.
+  beads_dir:
+    required: true
+    description: >-
+      Absolute path to the canonical beads directory, handed on to the slice.
+      Required for the same reason implement-slice requires it.
+
+nodes:
+  # ready, waiting, closed or skipped. On ready, candidates is [bead], the
+  # slice to dispatch.
+  - id: check
+    runtime: bun
+    script: check
+    timeout: 120000
+    output_format:
+      type: object
+      properties:
+        bead: {type: string}
+        parent: {type: string}
+        verdict: {type: string, enum: [ready, waiting, closed, skipped]}
+        reason: {type: string}
+        candidates: {type: array}
+      required: [bead, parent, verdict, reason, candidates]
+
+  # The slice itself, in its own worktree: zero or one child. implement-slice
+  # plans its seams first (plan_seams), against the siblings claimed or free
+  # to start beside it, and decides where the bead lands; a failed slice
+  # leaves a failure marker and land reads the bead.
+  - id: slices
+    depends_on: [check]
+    workflow: implement-slice
+    isolation: worktree
+    with:
+      beads_dir: $INPUTS.beads_dir
+      plan_seams: "true"
+    fan_out:
+      items: $check.output.candidates
+      as: bead
+      max_parallel: all
+
+  # Reads the bead back from bd, names the siblings a merge freed, and closes
+  # the epic after its last child. The returns node: its outcome is the run's.
+  - id: land
+    depends_on: [check, slices]
+    runtime: bun
+    script: land
+    timeout: 120000
+    with:
+      verdict: $check.output.verdict
+      epic: $check.output.parent
+    output_format:
+      type: object
+      properties:
+        outcome: {type: string, enum: [merged, not_merged, held, waiting, closed, skipped]}
+        bead: {type: string}
+        parent: {type: string}
+        unblocked: {type: array}
+        closed_parent: {type: boolean}
+        reason: {type: string}
+      required: [outcome, bead, parent, unblocked, closed_parent, reason]

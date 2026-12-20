@@ -133,8 +133,8 @@ setup_file() {
   BRANCH="$("$TREE/bin/slice-wave" branch-name "$BEAD")"
   export BRANCH
 
-  # --workflow-source reads the workflow from a directory other than the repo
-  # the run acts on. That is what lets this suite run the branch's workflow
+  # `workflow try --source` reads the workflow from a directory other than the
+  # repo the run acts on. That is what lets this suite run the branch's workflow
   # against a scratch repo without installing anything. A copy under a pack
   # level, for the same reasons local-test.sh gives.
   mkdir -p "$SOURCE/.archon/workflows/slice-pipeline"
@@ -157,9 +157,14 @@ setup_file() {
   # tab's watcher resumes it detached after the send, so the suite follows
   # the run by its status from there. A failed send would leave the run
   # paused for good, so it is stopped instead.
-  local rc=0 run_pid
-  (cd "$REPO" && PATH="$TREE/bin:$PATH" archon workflow run implement-slice \
-    --workflow-source "$SOURCE" --branch "e2e/$BEAD" \
+  # Archon starts a run only in a project it names, so the scratch clone is
+  # registered first; that is idempotent, and the snapshot above lets teardown
+  # undo it.
+  local rc=0 run_pid project
+  project="$(cd "$REPO" && archon project add --path "$REPO" --json | jq -r '.project.id // empty')"
+  [ -n "$project" ] || { echo "e2e: archon did not register $REPO" >&2; return 1; }
+  (cd "$REPO" && PATH="$TREE/bin:$PATH" archon workflow try --workflow implement-slice \
+    --project "$project" --source "$SOURCE" --branch "e2e/$BEAD" \
     --input bead="$BEAD" --input beads_dir="$BEADS_DIR") >>"$RUN_LOG" 2>&1 3>&- &
   run_pid=$!
   send_empty_review "$BEAD" "$SLICE_E2E_REPO" "$run_pid" "$REPO" 2>&3 || stop_run "$run_pid" "$REPO"

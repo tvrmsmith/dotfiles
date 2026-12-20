@@ -1,0 +1,18 @@
+# One node: plan links the epic's blockers, registers the trigger and starts
+# the ready children. The script itself is covered by the bun tests; this
+# fixture checks the workflow loads and runs end to end.
+fixture:
+  expect: completed
+  reached: [plan]
+  inputs:
+    parent: demo
+    beads_dir: /tmp/beads
+
+plan:
+  linked: [{bead: demo.3, blocker: demo.1}]
+  external: []
+  trigger: slice-pipeline-proj-1
+  started: [{bead: demo.1, run: run-1}, {bead: demo.2, run: run-2}]
+  waiting: [{bead: demo.3, on: [demo.1]}]
+  skipped: []
+  closed_parent: false

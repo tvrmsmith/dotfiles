@@ -1,0 +1,24 @@
+# A ready bead: its slice (which plans its own seams; see implement-slice's
+# seams-approved fixture) merges, and land names the sibling the merge freed.
+fixture:
+  expect: completed
+  reached: [check, slices, land]
+  inputs:
+    bead: demo.1
+    beads_dir: /tmp/beads
+
+check:
+  bead: demo.1
+  parent: demo
+  verdict: ready
+  reason: every blocker of demo.1 is closed
+  candidates: [demo.1]
+slices:
+  - {merged: true, strategy: squash, pr_number: 3, pr_url: "https://github.com/owner/repo/pull/3", reason: ""}
+land:
+  outcome: merged
+  bead: demo.1
+  parent: demo
+  unblocked: [demo.3]
+  closed_parent: false
+  reason: demo.1 merged, which frees demo.3

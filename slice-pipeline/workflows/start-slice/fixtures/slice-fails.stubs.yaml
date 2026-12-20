@@ -1,0 +1,24 @@
+# The slice run fails outright. The fan-out completes with a failure marker,
+# so land still runs and reads the bead back from bd.
+fixture:
+  expect: completed
+  reached: [check, slices, land]
+  inputs:
+    bead: demo.1
+    beads_dir: /tmp/beads
+
+check:
+  bead: demo.1
+  parent: demo
+  verdict: ready
+  reason: every blocker of demo.1 is closed
+  candidates: [demo.1]
+slices:
+  - {archon_failed: true, error: "review failed", status: failed}
+land:
+  outcome: not_merged
+  bead: demo.1
+  parent: demo
+  unblocked: []
+  closed_parent: false
+  reason: demo.1 is still in_progress, claimed by archon, after its slice
